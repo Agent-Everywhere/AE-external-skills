@@ -796,6 +796,7 @@ class PageSnippets(unittest.TestCase):
              [saved_resp([]), identity_resp([SEAT]), {"status": 201, "body": None, "headers": {"x-restli-id": "{seat=%s, id=77}" % SEAT}},
               saved_resp([dict(SAVED_ROW, id=77, name="S")])]),
             ({"name": "S", "query": PAST_QUERY}, [saved_resp([SAVED_ROW])]),
+            ({"name": "S", "query": PAST_QUERY, "dryRun": True}, [saved_resp([]), identity_resp([SEAT])]),
         ],
         "list_save_accounts.js": [
             ({"listId": "7", "ids": ["urn:li:fs_salesCompany:1", "2", "x"], "delayMs": 0},
@@ -1142,6 +1143,52 @@ class PageSnippets(unittest.TestCase):
         out = self.create({"name": "n", "query": PAST_QUERY}, full)
         self.assertEqual(out["result"]["error"], "too_many_saved_searches")
         self.assertEqual((len(out["calls"]), [c.get("method") for c in out["calls"]].count("POST")), (40, 0))
+
+    # AE-TKT-0085: the two bugs found creating "TP newhire B/C/D/E" on 2026-11-30
+    def test_saved_search_create_takes_the_seat_from_existing_searches_when_identity_has_no_licence(self):
+        post = {"status": 201, "body": None, "headers": {"x-restli-id": "{seat=%s, id=9}" % SEAT}}
+        for label, ident in (("no elements", identity_resp([])), ("elements without a seatUrn", {"status": 200, "body": {"elements": [{"other": 1}]}})):
+            with self.subTest(label):
+                out = self.create({"name": "N", "query": PAST_QUERY},
+                                  [saved_resp([SAVED_ROW, dict(SAVED_ROW, id=6, name="Other")]), ident, post,
+                                   saved_resp([SAVED_ROW, dict(SAVED_ROW, id=9, name="N")])])
+                res = out["result"]
+                self.assertEqual((res["seat"], res["seatSource"], res["licenses"], res["verified"]), (SEAT, "existing_saved_search", 0, True))
+                self.assertEqual(json.loads(out["calls"][2]["body"])["seat"], SEAT)
+        two = self.create({"name": "N", "query": PAST_QUERY},
+                          [saved_resp([SAVED_ROW, dict(SAVED_ROW, id=6, name="Other", seat="urn:li:seat:1")]), identity_resp([])])
+        self.assertEqual((two["result"]["error"], two["result"]["seats"]), ("seat_ambiguous", [SEAT, "urn:li:seat:1"]))
+        self.assertNotIn("POST", [c.get("method") for c in two["calls"]])
+        # the identity answer as read live 2026-12-02: the seat sits under agnosticIdentity / agnosticIdentityUnion, no top-level seatUrn
+        live = {"status": 200, "body": {"elements": [{
+            "agnosticIdentity": {"com.linkedin.sales.authentication.SalesCapIdentity": {"contractUrn": "urn:li:contract:1", "seatUrn": SEAT}},
+            "name": "Co - Sales Navigator 1", "agnosticIdentityUnion": {"salesCapIdentity": {"contractUrn": "urn:li:contract:1", "seatUrn": SEAT}},
+            "ssoEnabled": False}], "paging": {"count": 10, "start": 0, "links": []}}}
+        nested = self.create({"name": "N", "query": PAST_QUERY, "dryRun": True}, [saved_resp([]), live])
+        self.assertEqual((nested["result"]["seat"], nested["result"]["seatSource"], nested["result"]["licenses"]), (SEAT, "only_license", 1))
+
+    def test_saved_search_create_reads_the_echoed_type_from_single_filter_metadata(self):
+        def nested(*pairs):   # the 2026-11-30 listing: no top-level type
+            return [{"singleFilterMetadata": dict(e["singleFilterMetadata"], type=e["type"])} for e in echo_filters(*pairs)]
+        ok = self.listed_after_post(nested(("PAST_COMPANY", 2), ("RECENTLY_CHANGED_JOBS", 1)))
+        self.assertEqual((ok["verified"], "error" in ok, ok["echoed"]), (True, False, {"PAST_COMPANY": 2, "RECENTLY_CHANGED_JOBS": 1, "SOMETHING_ELSE": 0}))
+        missing = self.listed_after_post(nested(("PAST_COMPANY", 2)))
+        self.assertEqual((missing["verified"], missing["error"]), (False, "filters_not_echoed"))
+        short = self.listed_after_post(nested(("PAST_COMPANY", 1), ("RECENTLY_CHANGED_JOBS", 1)))
+        self.assertEqual((short["verified"], short["error"]), (False, "filters_not_echoed"))
+        untyped = self.listed_after_post([{"singleFilterMetadata": {"values": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}}])
+        self.assertEqual((untyped["verified"], untyped["echoed"]), (False, {}))   # no type anywhere counts for nothing
+        reuse = self.create({"name": "existing", "query": PAST_QUERY, "reuse": True},
+                            [saved_resp([dict(SAVED_ROW, filters=nested(("PAST_COMPANY", 2), ("RECENTLY_CHANGED_JOBS", 1)))])])
+        self.assertTrue(reuse["result"]["verified"])
+
+    def test_saved_search_create_dry_run_resolves_the_seat_and_never_posts(self):
+        out = self.create({"name": "N", "query": PAST_QUERY, "dryRun": True}, [saved_resp([SAVED_ROW]), identity_resp([])])
+        res = out["result"]
+        self.assertEqual((res["dryRun"], res["seat"], res["seatSource"], res["sent"]),
+                         (True, SEAT, "existing_saved_search", {"PAST_COMPANY": 2, "RECENTLY_CHANGED_JOBS": 1}))
+        self.assertEqual(res["body"]["seat"], SEAT)
+        self.assertEqual([c.get("method") for c in out["calls"]], [None, None])   # list + identity, no POST
 
     def test_saved_search_create_refuses_an_existing_name_unless_reuse(self):
         existing = [saved_resp([SAVED_ROW])]

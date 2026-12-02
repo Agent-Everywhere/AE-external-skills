@@ -3,7 +3,7 @@
 // Standalone (browser JS tool): run it as the async IIFE  (<this function>)({...params})  or build that with
 //   python3 runtime/session.py --emit saved_search_create.js --params '{...}' --compact   (add --form return if the tool needs `return`).
 // Run on a loaded, signed-in linkedin.com/sales page, after csrf_ready.js reports ready.
-// @params name query leadSearchQuery seat reuse delayMs
+// @params name query leadSearchQuery seat reuse dryRun delayMs
 // @required name query|leadSearchQuery
 // params: { name: the confirmed saved-search name,
 //   query: a Rest.li search query as lead_search.js takes it, e.g. "(filters:List((type:PAST_COMPANY,values:List((id:urn%3Ali%3Aorganization%3A1,selectionType:INCLUDED)))))"
@@ -14,17 +14,24 @@
 //   seat?: a seat urn "urn:li:seat:<digits>" (default: the seat of an existing saved search, else the only licence from
 //     the identity call; with several licences and no existing saved search to go by it returns seat_ambiguous and the
 //     seats, before any write, so the user can choose and the caller passes `seat`),
-//   reuse?: true to return the existing saved search with that name instead of refusing, delayMs?: 1500 between reads }
+//   reuse?: true to return the existing saved search with that name instead of refusing,
+//   dryRun?: true to stop before the POST and return { dryRun: true, seat, seatSource, licenses, body } (reads only, no write),
+//   delayMs?: 1500 between reads }
 // Verified 2026-11-20: POST /sales-api/salesApiSavedSearchesV2 (content-type application/json; charset=UTF-8) with
 //   { name, seat, useCase: 'SAVED_LEAD_SEARCH', frequency: 'DAILY', filters: [], keywords: '', searchQuery: { leadSearchQuery } }
 //   returns 201 with an empty body and the id in the x-restli-id header ({seat=urn:li:seat:N, id=N}). The seat comes from
 //   GET /sales-api/salesApiIdentity?q=findLicensesByCurrentMember&includeRecentlyInactiveDueToAdminReassignment=true
 //   (elements carry seatUrn). `frequency` is the model default; other values are untested.
+// Seen 2026-11-30 (AE-TKT-0085): that identity call can come back with no seatUrn at all. The seat is then the one every
+//   existing saved search carries (seatSource existing_saved_search); a seat urn anywhere inside an identity element counts
+//   too, not only a top-level seatUrn. Only with no licence and no saved search to go by is it seat_not_found.
 // Reads the saved searches first (same listing as saved_searches.js, paged while a page returns a full 50 rows, at most
 // 40 pages; hitting the cap is the error too_many_saved_searches and nothing is written): a search with the same name
 // (trimmed, case-insensitive) is refused with error saved_search_name_exists (and its id) unless `reuse` is true.
 // After the POST it re-lists and checks the listing's echo of the filters. Measured 2026-11-20: each listed filter is
 // { type, singleFilterMetadata: { searchFilterConfig: { title }, values: [{ displayValue, selectionType, id }] } } and the
+// listing seen 2026-11-30 (AE-TKT-0085) carries the type only as singleFilterMetadata.type, so the type is read from either
+// place (an echoed entry with no type at all counts for nothing); and the
 // echo can hold MORE entries than were sent, so lengths are not compared. Rule: every sent filter type appears among the
 // echoed types AND its echoed value count equals the sent value count. verified is true only then; otherwise
 // { verified: false, error: 'filters_not_echoed', sent, echoed } (type: count summaries): the caller stops and tells the user
@@ -144,8 +151,11 @@ async (params) => {
   const summary = (filters) => {
     const out = {};
     for (const f of filters || []) {
-      const values = (f && f.singleFilterMetadata && f.singleFilterMetadata.values) || (f && f.values) || [];
-      out[f.type] = (out[f.type] || 0) + values.length;
+      const meta = (f && f.singleFilterMetadata) || {};
+      const type = (f && f.type) || meta.type || (meta.searchFilterConfig && meta.searchFilterConfig.type);
+      if (typeof type !== 'string' || !type) continue;
+      const values = meta.values || (f && f.values) || [];
+      out[type] = (out[type] || 0) + values.length;
     }
     return out;
   };
@@ -176,16 +186,29 @@ async (params) => {
         { credentials: 'include', headers });
       if (r.status !== 200) return { status: r.status, error: 'seat_lookup_failed', body: (await r.text()).slice(0, 200) };
       const j = await r.json();
-      const urns = (j.elements || []).map((e) => e && e.seatUrn).filter((u) => typeof u === 'string');
+      // A seat urn anywhere in an element (seatUrn, or nested), one per element: the shape has moved before.
+      const SEAT_RE = /^urn:li:seat:\d+$/;
+      const findSeat = (v, depth) => {
+        if (typeof v === 'string') return SEAT_RE.test(v) ? v : null;
+        if (!v || typeof v !== 'object' || depth > 4) return null;
+        if (typeof v.seatUrn === 'string' && SEAT_RE.test(v.seatUrn)) return v.seatUrn;
+        for (const k of Object.keys(v)) { const hit = findSeat(v[k], depth + 1); if (hit) return hit; }
+        return null;
+      };
+      const urns = [...new Set((j.elements || []).map((e) => findSeat(e, 0)).filter(Boolean))];
       licenses = urns.length;
-      const known = before.all.map((e) => e.seat).find((u) => urns.includes(u));
+      const savedSeats = [...new Set(before.all.map((e) => e && e.seat).filter((u) => typeof u === 'string' && SEAT_RE.test(u)))];
+      const known = savedSeats.find((u) => urns.includes(u));
       if (known) { seat = known; seatSource = 'existing_saved_search'; }
       else if (urns.length === 1) { seat = urns[0]; seatSource = 'only_license'; }
       else if (urns.length > 1) return { status: 0, error: 'seat_ambiguous', seats: urns, licenses: urns.length };
+      else if (savedSeats.length === 1) { seat = savedSeats[0]; seatSource = 'existing_saved_search'; }
+      else if (savedSeats.length > 1) return { status: 0, error: 'seat_ambiguous', seats: savedSeats, licenses: 0 };
       else return { status: 0, error: 'seat_not_found', licenses: 0 };
     }
     const body = { name, seat, useCase: 'SAVED_LEAD_SEARCH', frequency: 'DAILY', filters: [], keywords: '',
       searchQuery: { leadSearchQuery: lead } };
+    if (p.dryRun === true) return { status: 0, dryRun: true, name, seat, seatSource, licenses, sent: sentSummary, body };
     const r = await fetch('/sales-api/salesApiSavedSearchesV2', {
       method: 'POST',
       credentials: 'include',
