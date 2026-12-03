@@ -9,8 +9,17 @@ import { DEFAULT_TZ, SourceError, allWordsMatch, clean, localDay, makeBid } from
 export class BeaconbidError extends SourceError {}
 
 const STALE_DAYS = 2;
+const FUTURE_SLACK_MS = 3600000; // a capture time more than an hour ahead of the clock cannot be right
+const BASE = "https://www.beaconbid.com/solicitations";
 
-/** The file's text -> the capture object. Browser tools often return the JSON as a quoted string, so unwrap up to twice. */
+/** The public bid page, built here from the agency tag and bid id (never taken from the file). Unverified pattern; "" when either part is not plain. */
+export function bidUrl(tag, id) {
+  const t = clean(tag);
+  const i = clean(id);
+  return /^[a-z0-9-]+$/.test(t) && /^[A-Za-z0-9-]+$/.test(i) ? `${BASE}/${encodeURIComponent(t)}/${encodeURIComponent(i)}` : "";
+}
+
+/** The file's text -> the capture object. Browser tools often return the JSON as a quoted string: parse the text, then unwrap up to two more string layers. */
 export function parseCapture(text, label = "the BeaconBid file") {
   let v = String(text ?? "").replace(/^﻿/, "").trim();
   try {
@@ -35,7 +44,7 @@ export function localParts(utc, zone) {
   return { date: "", time: "" };
 }
 
-export function normalizeRow(r) {
+export function normalizeRow(r, state = "TX") {
   const due = localParts(r.due_utc, r.due_zone);
   return makeBid({
     source: "beaconbid",
@@ -47,8 +56,8 @@ export function normalizeRow(r) {
     posted: "",
     due: due.date,
     due_time: due.time,
-    url: typeof r.url === "string" ? r.url.trim() : "",
-    place: "TX",
+    url: bidUrl(r.agency_tag, r.id),
+    place: state,
   });
 }
 
@@ -64,18 +73,25 @@ export async function searchBeaconbid({ file, keywords, today, now = Date.now() 
   const cap = parseCapture(text, `the BeaconBid file ${file}`);
   const warnings = [];
   const notes = [];
+  const state = /^[A-Za-z]{2}$/.test(clean(cap.state)) ? clean(cap.state).toUpperCase() : "TX";
   const captured = Date.parse(cap.fetched_at);
-  if (!Number.isNaN(captured)) {
+  if (Number.isNaN(captured)) warnings.push("WARNING: beaconbid: capture time unknown; it may be out of date. Run the browser step again.");
+  else {
     notes.push(`beaconbid list was captured ${new Date(captured).toISOString().slice(0, 16).replace("T", " ")} UTC from ${cap.rows.length} Texas bid${cap.rows.length === 1 ? "" : "s"} (${Number.isFinite(cap.total_open) ? cap.total_open : "?"} open in all).`);
-    if (now - captured > STALE_DAYS * 86400000) warnings.push(`WARNING: beaconbid: the file was captured ${Math.floor((now - captured) / 86400000)} days ago, so it may be out of date. Run the browser step again.`);
+    if (captured - now > FUTURE_SLACK_MS) warnings.push("WARNING: beaconbid: the file's capture time is in the future, so it cannot be trusted to be current. Run the browser step again.");
+    else if (now - captured > STALE_DAYS * 86400000) warnings.push(`WARNING: beaconbid: the file was captured ${Math.floor((now - captured) / 86400000)} days ago, so it may be out of date. Run the browser step again.`);
   }
   if (cap.truncated) warnings.push("WARNING: beaconbid: the capture stopped before the end of BeaconBid's list, so some open bids are missing.");
   const rows = [];
+  const seen = new Set();
   for (const r of cap.rows) {
     if (!r || typeof r !== "object" || !clean(r.id) || !clean(r.title)) continue;
+    const key = clean(r.id);
+    if (seen.has(key)) continue; // the same bid listed twice
+    seen.add(key);
     const matched = keywords.filter((k) => allWordsMatch(r.title, k));
     if (!matched.length) continue;
-    const b = normalizeRow(r);
+    const b = normalizeRow(r, state);
     if (today && b.due && b.due < today) continue;
     rows.push({ ...b, matched, matched_in: Object.fromEntries(matched.map((k) => [k, "title"])) });
   }

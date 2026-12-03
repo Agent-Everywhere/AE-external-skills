@@ -24,8 +24,10 @@
     if (page === MAX_PAGES - 1) truncated = true;
   }
 
+  const seen = new Set();
   const rows = all
     .filter((s) => s.agency && s.agency.location && s.agency.location.region && s.agency.location.region.abbr === STATE)
+    .filter((s) => !seen.has(s.id) && seen.add(s.id)) // paging can repeat a bid
     .map((s) => ({
       id: s.id,
       refnum: s.refnum,
@@ -35,7 +37,7 @@
       due_utc: s.dueDate ? s.dueDate.utcDate : null,
       due_zone: s.dueDate ? s.dueDate.specifiedZone : null,
       type: s.type,
-      url: 'https://www.beaconbid.com/solicitations/' + s.agency.tag + '/' + s.id,
+      url: 'https://www.beaconbid.com/solicitations/' + encodeURIComponent(s.agency.tag) + '/' + encodeURIComponent(s.id),
     }));
-  return JSON.stringify({ source: 'beaconbid', fetched_at: new Date().toISOString(), total_open: total, ...(truncated ? { truncated } : {}), rows });
+  return JSON.stringify({ source: 'beaconbid', state: STATE, fetched_at: new Date().toISOString(), total_open: total, ...(truncated ? { truncated } : {}), rows });
 })()

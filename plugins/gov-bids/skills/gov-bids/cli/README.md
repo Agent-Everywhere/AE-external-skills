@@ -96,7 +96,7 @@ fails to resolve and is skipped with a warning.
 ### beaconbid
 
 BeaconBid (City of Houston, City of Port Arthur, Dallas ISD and about 15 other Texas agencies) sits behind an AWS WAF bot check:
-a plain `curl` gets the WAF page. So the CLI never calls it (the bundle holds no BeaconBid address). The agent opens a BeaconBid page in its built-in browser and runs `../browser/beaconbid.js` there. That
+a plain `curl` gets the WAF page. So the CLI never calls it (the bundle holds the BeaconBid address only to build bid links). The agent opens a BeaconBid page in its built-in browser and runs `../browser/beaconbid.js` there. That
 snippet, from the page's own origin, POSTs the site's list query and returns JSON text:
 
 ```
@@ -107,17 +107,17 @@ POST /api/gql?operation=L   content-type: application/json
 Reply: `data.solicitations.total` and `data.solicitations.data[]`; `dueDate` is `{utcDate, specifiedZone}` or null. The snippet pages with
 `start` until `total` is reached (at most 20 pages; `truncated: true` is set if it stops early), keeps agencies whose
 `location.region.abbr` is `TX` (a constant at the top), and returns
-`{source:"beaconbid", fetched_at, total_open, rows:[{id, refnum, title, agency, agency_tag, due_utc, due_zone, type, url}]}`.
-The bid `url` is `https://www.beaconbid.com/solicitations/<agency.tag>/<id>`; that pattern is **unverified**.
+`{source:"beaconbid", state, fetched_at, total_open, rows:[{id, refnum, title, agency, agency_tag, due_utc, due_zone, type, url}]}`.
+Repeated bids are dropped. The CLI ignores the row's `url` and builds the link itself, `https://www.beaconbid.com/solicitations/<agency_tag>/<id>` (each part URL-encoded; no link if the tag is not lowercase letters, digits and hyphens or the id is not letters, digits and hyphens). That pattern is **unverified**.
 
 `--beaconbid-file FILE` (search, watch, doctor) reads that JSON, or that JSON encoded as a string (browser tools often return a quoted
 string). Each row becomes a bid with source `beaconbid`, key `beaconbid:<id>`, id = `refnum`, `posted` empty, and `due`/`due_time` = the local
 date and time in `due_zone` (America/Chicago if missing or unknown). A null due date is kept and shown as "due date not listed". Then it
-goes through the same path as every other source: keyword match on the title (`--keywords`, or the profile's search words), profile tier,
+goes through the same path (`place` is the capture's `state`, TX if missing; a repeated id is skipped) as every other source: keyword match on the title (`--keywords`, or the profile's search words), profile tier,
 past-due drop (a due date before today in `--tz`), `--exclude`, `--agency`, `--exclude-agency`, sorting, and watch state. The file is
 read once per run. It is only used when beaconbid is among the sources: by default that means when `--beaconbid-file` is given; a
 `--sources` list that leaves beaconbid out ignores it. A missing, unreadable or malformed file is a `WARNING: beaconbid did not answer`
-line and the source is not in `sources_answered`; if it is the only source, the run exits 1. A file captured more than 2 days ago, or a
+line and the source is not in `sources_answered`; if it is the only source, the run exits 1. A file captured more than 2 days ago, one with no usable `fetched_at`, one dated more than an hour in the future, or a
 truncated capture, adds a warning. In `watch`, `beaconbid` is its own unit for first checks.
 
 ## Time zone and waiting limits

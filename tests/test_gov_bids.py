@@ -51,9 +51,9 @@ class GovBids(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(out.stdout.strip(), "0.2.0")
         text = BUNDLE.read_text()
-        for host in ("www.txsmartbuy.gov", "ESBD.Service.ss", "https://sam.gov", ".bonfirehub.com/PublicPortal/getOpenPublicOpportunitiesSectionData"):
+        for host in ("www.txsmartbuy.gov", "ESBD.Service.ss", "https://sam.gov", "https://www.beaconbid.com/solicitations", ".bonfirehub.com/PublicPortal/getOpenPublicOpportunitiesSectionData"):
             self.assertIn(host, text)
-        self.assertNotRegex(text, r"https?://(?!www\.txsmartbuy\.gov|sam\.gov|github\.com|adaptivecards\.io)[a-z0-9.-]+\.[a-z]{2,}/", "the bundle talks to no other host")
+        self.assertNotRegex(text, r"https?://(?!www\.txsmartbuy\.gov|www\.beaconbid\.com|sam\.gov|github\.com|adaptivecards\.io)[a-z0-9.-]+\.[a-z]{2,}/", "the bundle talks to no other host")
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_without_keywords_the_cli_refuses_to_touch_the_network(self):

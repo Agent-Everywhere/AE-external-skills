@@ -247,3 +247,66 @@ test("doctor reads the file and never contacts BeaconBid", async () => {
   assert.equal(none.code, 1);
   assert.match(none.out, /FAILED beaconbid: no --beaconbid-file given/);
 });
+
+const capFile = async (mutate) => {
+  const cap = fixture("beaconbid-capture.json");
+  mutate(cap);
+  const f = join(tmpDir(), "c.json");
+  await writeFile(f, JSON.stringify(cap));
+  return f;
+};
+const kw = (file) => json(["search", "--keywords", "tire repair,truck repair", "--sources", "beaconbid", "--beaconbid-file", file]);
+
+test("the bid link is built by the CLI from the agency tag and id; a url in the file is ignored", async () => {
+  const f = await capFile((c) => {
+    c.rows[0].url = "javascript:alert(1)";
+    c.rows[3].agency_tag = "Dallas/ISD";   // not a plain tag
+    c.rows.push({ id: "A b", refnum: "X-1", title: "Truck Repair Parts and Labor", agency: "Odd City", agency_tag: "odd-city", due_utc: null, due_zone: null, url: "https://evil.example/x" });
+    c.rows.push({ id: "5009", refnum: "X-2", title: "Truck Repair Shop Services", agency: "Odd City", agency_tag: "odd-city", due_utc: null, due_zone: null, url: "https://evil.example/y" });
+  });
+  const b = await kw(f);
+  const byRef = Object.fromEntries(b.rows.map((r) => [r.id, r]));
+  assert.equal(byRef["ITB-2026-0034"].url, "https://www.beaconbid.com/solicitations/city-of-houston/5001");
+  assert.equal(byRef["RFQ-2026-0077"].url, "", "an unsafe tag gives no link, but the row is kept");
+  assert.equal(byRef["X-1"].url, "", "an unsafe id gives no link, but the row is kept");
+  assert.equal(byRef["X-2"].url, "https://www.beaconbid.com/solicitations/odd-city/5009");
+  assert.ok(b.rows.every((r) => !/evil|javascript/.test(r.url)));
+});
+
+test("a bid listed twice is one bid", async () => {
+  const f = await capFile((c) => { c.rows.push({ ...c.rows[0] }, { ...c.rows[0], title: "Tire Repair Again" }); });
+  const b = await kw(f);
+  assert.deepEqual(b.rows.filter((r) => r.key === "beaconbid:5001").length, 1);
+  assert.equal(b.rows.find((r) => r.key === "beaconbid:5001").title, "Tire Repair Services for the Fleet Management Department (FMD)", "the first one wins");
+});
+
+test("a capture with no usable time, or a time in the future, warns", async () => {
+  for (const at of [undefined, "not a date", ""]) {
+    const b = await kw(await capFile((c) => { if (at === undefined) delete c.fetched_at; else c.fetched_at = at; }));
+    assert.match(b.warnings.join("\n"), /capture time unknown; it may be out of date/);
+  }
+  const future = await kw(await capFile((c) => { c.fetched_at = "2026-12-02T17:00:00.000Z"; })); // fake now is 15:00Z
+  assert.match(future.warnings.join("\n"), /capture time is in the future/);
+  const slack = await kw(await capFile((c) => { c.fetched_at = "2026-12-02T15:30:00.000Z"; })); // 30 minutes ahead is fine
+  assert.deepEqual(slack.warnings, []);
+});
+
+test("the place comes from the capture's state, TX when it is missing", async () => {
+  assert.ok((await kw(FIXTURE)).rows.every((r) => r.place === "TX"));
+  const la = await kw(await capFile((c) => { c.state = "la"; }));
+  assert.ok(la.rows.every((r) => r.place === "LA"));
+  const bad = await kw(await capFile((c) => { c.state = "<script>"; }));
+  assert.ok(bad.rows.every((r) => r.place === "TX"));
+});
+
+test("the browser snippet drops repeated bids, encodes the link and reports its state", async () => {
+  const code = readFileSync(join(here, "..", "..", "browser", "beaconbid.js"), "utf8");
+  const row = (id, tag) => ({ id, refnum: "R", title: "Truck Repair", dueDate: null, type: "ITB", agency: { name: "A", tag, location: { region: { abbr: "TX" } } } });
+  const data = [row("1", "city-a"), row("1", "city-a"), row("2/x y", "ci ty")];
+  const fetchStub = async () => ({ ok: true, status: 200, json: async () => ({ data: { solicitations: { total: 3, data } } }) });
+  const cap = JSON.parse(await vm.runInNewContext(code, { fetch: fetchStub, JSON, Date, Error, Array, Set, encodeURIComponent }));
+  assert.equal(cap.state, "TX");
+  assert.deepEqual(cap.rows.map((r) => r.id), ["1", "2/x y"]);
+  assert.equal(cap.rows[0].url, "https://www.beaconbid.com/solicitations/city-a/1");
+  assert.equal(cap.rows[1].url, "https://www.beaconbid.com/solicitations/ci%20ty/2%2Fx%20y");
+});
