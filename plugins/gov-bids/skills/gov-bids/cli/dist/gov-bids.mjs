@@ -433,7 +433,7 @@ function createHttp({
 }
 
 // src/bonfire.js
-var MIN_INTERVAL_MS = 6e3;
+var MIN_INTERVAL_MS = 7e3;
 var BACKOFF_429_MS = 3e4;
 var DEFAULT_ORGS = ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty", "dallasisd", "garlandisd", "mesquiteisd", "galvestoncountytx", "fortbendcountytx", "txdot"];
 var ORG_NAMES = {

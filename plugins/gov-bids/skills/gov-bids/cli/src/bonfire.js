@@ -3,12 +3,12 @@
 //   GET https://<org>.bonfirehub.com/PublicPortal/getOpenPublicOpportunitiesSectionData
 // The list has project name, reference number and close date only (no posting date, description or contact), so keywords
 // are matched against the project name. Bonfire sits behind Cloudflare, which answers HTTP 429 after roughly 10 calls a
-// minute from one address: calls are at least 6 seconds apart, and a 429 skips that portal with a warning (and pauses
+// minute from one address: calls are at least 7 seconds apart (start to start, so 13 portals stay under 10 calls in any 60 s), and a 429 skips that portal with a warning (and pauses
 // before the next one). A run never fails because of Bonfire.
 import { SourceError, allWordsMatch, clean, makeBid } from "./util.js";
 import { HttpError } from "./http.js";
 
-export const MIN_INTERVAL_MS = 6000;
+export const MIN_INTERVAL_MS = 7000;
 export const BACKOFF_429_MS = 30000;
 export const DEFAULT_ORGS = ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty", "dallasisd", "garlandisd", "mesquiteisd", "galvestoncountytx", "fortbendcountytx", "txdot"];
 

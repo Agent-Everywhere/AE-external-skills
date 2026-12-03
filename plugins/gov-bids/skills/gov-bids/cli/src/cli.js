@@ -131,7 +131,7 @@ export async function main(argv, io = {}) {
   const now = io.now || (() => Date.now());
   const sleep = io.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   // One paced client per source (each host has its own pacing): ESBD about 1 request per 750 ms, SAM.gov 1 per second,
-  // Bonfire 1 per 6 seconds and no retries (a 429 skips that portal).
+  // Bonfire 1 per 7 seconds and no retries (a 429 skips that portal).
   const mk = (label, minIntervalMs, extra = {}) => createHttp({
     fetchImpl: io.fetchImpl, sleep: io.sleep, now, label,
     minIntervalMs: io.minIntervalMs !== undefined ? io.minIntervalMs : minIntervalMs,

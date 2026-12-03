@@ -190,6 +190,7 @@ node "$GB" watch --keywords "janitorial,custodial,HVAC" --state ./gov-bids/state
   check ("First check for sam ..."). The same goes for a single Bonfire portal that was skipped or rate limited
   earlier, or is added later with `--bonfire-orgs`: its whole open list is shown once under "First check: already
   open at Bonfire portal NAME" and is NOT posted to Teams as new.
+- After an upgrade that adds portals, the first run lists each new portal's open bids under "First check" and does not post them to Teams.
 - **Every later run** lists only new ones, or says "0 new bids". Say plainly when there is nothing new; do not pad it.
 - **Closing in the next 7 days** is printed on every run: all matching open bids (new or already reported) due within
   7 days, soonest first, as a reminder. Mention it even when nothing is new.
@@ -215,7 +216,7 @@ Set up a scheduled task in the user's Claude that runs the `watch` command every
 
 Write the user's real keywords and state path into the task so it does not need to ask again. The boards are updated
 through the day, so once each morning is plenty. A run takes a minute and a half or so because the 13 default Bonfire
-portals are checked one every 6 seconds.
+portals are checked one every 7 seconds (13 × 7 s ≈ 90 s for Bonfire).
 
 ## What it does not cover
 
@@ -268,7 +269,7 @@ run it again.
 ## How it works and its limits
 
 - It calls the same public JSON data the three websites' own search pages use, politely and at low volume: about one
-  request per second to the Texas ESBD and to SAM.gov, one every 6 seconds to Bonfire (which rate-limits to roughly
+  request per second to the Texas ESBD and to SAM.gov, one every 7 seconds to Bonfire (which rate-limits to roughly
   10 calls a minute and answers HTTP 429 beyond that: a portal that answers 429 is skipped with a warning and
   checked again next run), a timeout on every request, retries on errors (not on Bonfire), and a plain `gov-bids-cli`
   User-Agent. Details are in `cli/README.md`. If a source keeps failing, try again later.
