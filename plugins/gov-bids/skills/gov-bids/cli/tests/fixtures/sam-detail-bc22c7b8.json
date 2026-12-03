@@ -1,0 +1,93 @@
+{
+ "_links": {
+  "self": {
+   "href": "/opps/v2/opportunities/bc22c7b8a0a2423abde4a07f26b3437a"
+  },
+  "opportunity:publish:latest": {
+   "href": "/opps/v2/opportunities/bc22c7b8a0a2423abde4a07f26b3437a"
+  },
+  "opportunity:previous": {
+   "href": "/opps/v2/opportunities/06b09ef4e2bb4cafa35fe6aadecef30b"
+  }
+ },
+ "archived": false,
+ "cancelled": false,
+ "createdDate": "2026-12-01T15:06:33.818Z",
+ "data2": {
+  "type": "k",
+  "solicitationNumber": "15BBNF27Q50100001",
+  "title": "Install Generator- FCI Bastrop",
+  "organizationId": "100184969",
+  "version": "2",
+  "award": {},
+  "solicitation": {
+   "setAside": "SBA",
+   "deadlines": {
+    "response": "2026-12-10T11:00:00-08:00",
+    "responseTz": "America/Los_Angeles"
+   }
+  },
+  "classificationCode": "Z2FF",
+  "additionalReporting": [
+   "none"
+  ],
+  "naics": [
+   {
+    "code": [
+     "238210"
+    ],
+    "type": "primary"
+   }
+  ],
+  "pointOfContact": [
+   {
+    "type": "primary",
+    "fullName": "Buyer Name 1",
+    "email": "buyer1@example.gov",
+    "phone": "",
+    "fax": ""
+   }
+  ],
+  "placeOfPerformance": {
+   "city": {
+    "code": "5864",
+    "name": "Bastrop"
+   },
+   "state": {
+    "code": "TX",
+    "name": "Texas"
+   },
+   "zip": "78602",
+   "country": {
+    "code": "USA",
+    "name": "UNITED STATES"
+   }
+  },
+  "archive": {
+   "type": "auto15",
+   "date": "2026-12-25"
+  }
+ },
+ "deleted": false,
+ "description": [
+  {
+   "body": "(trimmed)"
+  }
+ ],
+ "id": "bc22c7b8a0a2423abde4a07f26b3437a",
+ "latest": true,
+ "modifiedDate": "2026-12-01T15:07:47.665Z",
+ "opportunityId": "bc22c7b8a0a2423abde4a07f26b3437a",
+ "parent": {
+  "opportunityId": "4050e6eff13e474fbafda0642129140e"
+ },
+ "postedDate": "2026-12-01T15:07:47.660Z",
+ "related": {
+  "opportunityId": "0ba05a28723b4f1e8a9c212336ce68f3"
+ },
+ "status": {
+  "code": "published",
+  "value": "Published"
+ },
+ "totalCount": 0
+}

@@ -1,0 +1,10 @@
+{
+  "name": "gov-bids",
+  "version": "0.1.0",
+  "description": "CLI + skill: a daily alert for new government bids that match your keywords, across federal (SAM.gov), Texas state and local agencies (ESBD), and city, county and transit portals on Bonfire. Read-only, public data, no login. Unofficial; needs Node 20+.",
+  "author": {
+    "name": "Agent Everywhere",
+    "url": "https://github.com/Agent-Everywhere"
+  },
+  "keywords": ["government", "bids", "sam-gov", "esbd", "bonfire", "solicitations", "public-sector", "procurement"]
+}
