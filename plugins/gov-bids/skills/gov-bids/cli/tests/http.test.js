@@ -67,3 +67,15 @@ test("a redirect is an error, not followed", async () => {
   const f = mockFetch(() => res("", { status: 302, headers: { location: "https://elsewhere.test/" } }));
   await assert.rejects(mk(f).http.getJson("https://example.test/x"), /unexpected redirect/);
 });
+
+test("Retry-After up to 60 seconds is waited out; a longer one fails that request at once, without sleeping", async () => {
+  const f60 = mockFetch((u, i, n) => (n === 1 ? res("slow", { status: 429, headers: { "retry-after": "60" } }) : res({ ok: true })));
+  const a = mk(f60);
+  assert.deepEqual(await a.http.getJson("https://example.test/x"), { ok: true });
+  assert.ok(a.c.sleeps.some((s) => s === 60000));
+  const f = mockFetch(() => res("slow", { status: 503, headers: { "retry-after": "3600" } }));
+  const { http, c } = mk(f);
+  await assert.rejects(http.getJson("https://example.test/x"), (e) => e.status === 503 && /asked us to wait 3600 seconds.*more than the 60/.test(e.message));
+  assert.equal(f.calls.length, 1, "no retry");
+  assert.ok(c.sleeps.every((s) => s <= 60000), "never sleeps longer than the cap");
+});

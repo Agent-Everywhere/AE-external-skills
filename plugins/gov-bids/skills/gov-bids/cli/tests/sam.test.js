@@ -131,3 +131,21 @@ test("a reply without a result list is a clear error, not an empty result", asyn
   assert.throws(() => parseSearchResponse([]), SamError);
   await assert.rejects(run(govFetch({ sam: { diesel: { error: "x" } } }), ["diesel"]), /no result list/);
 });
+
+test("a deadline moved into the past by the detail reply drops the notice", async () => {
+  const moved = JSON.parse(JSON.stringify(details.bc22c7b8));
+  moved.data2.solicitation.deadlines.response = "2026-12-01T11:00:00-08:00";
+  const f = world({ samDetail: { bc22c7b8: moved, "632d9ba5": details["632d9ba5"] } });
+  const kept = await run(f, ["generator"]);
+  assert.ok(!kept.rows.some((r) => /Bastrop/.test(r.title)), "listed with a due date in the past");
+  const ok = await run(world(), ["generator"]);
+  assert.ok(ok.rows.some((r) => /Bastrop/.test(r.title)), "still listed with the original deadline");
+});
+
+test("a keyword with no matches (SAM.gov sends no result list at all) is an empty result, not a failed source", async () => {
+  const none = { _links: { self: { href: "x" } }, page: { size: 0, totalElements: 0, totalPages: 0, number: 0 } };
+  assert.deepEqual(parseSearchResponse(none), { hits: [], total: 0 });
+  assert.throws(() => parseSearchResponse({ page: { totalElements: 5 } }), SamError, "a missing list with matches is still a layout change");
+  const r = await run(world({ sam: { generator: search, aftertreatment: none } }), ["aftertreatment", "generator"]);
+  assert.ok(r.rows.some((x) => /Bastrop/.test(x.title)), "the keywords after the empty one still run");
+});

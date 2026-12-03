@@ -134,6 +134,8 @@ export function matchField(h, kw) {
 
 export function parseSearchResponse(json) {
   if (!json || typeof json !== "object" || Array.isArray(json)) throw new SamError("unexpected reply from SAM.gov (not an object)");
+  // A search with no matches comes back with no "_embedded" at all, only page.totalElements = 0.
+  if (!json._embedded && json.page && Number(json.page.totalElements) === 0) return { hits: [], total: 0 };
   const results = json._embedded && json._embedded.results;
   if (!Array.isArray(results)) throw new SamError("unexpected reply from SAM.gov (no result list): the site layout may have changed");
   const total = Number(json.page && json.page.totalElements);
@@ -181,6 +183,7 @@ export async function searchSam({ http, keywords, since, stateCode = "TX", today
   for (const b of inState) {
     const d = detailed.get(b.key) || b;
     if (d.pop_states.length && !d.pop_states.includes(want)) continue; // the detail put it elsewhere
+    if (today && d.due && d.due < today) continue; // an amendment moved the deadline to a date that has passed
     kept.push(d);
   }
   for (const b of unknown) kept.push({ ...b, location_note: b.pop_count ? "state not stated" : "location not stated" });

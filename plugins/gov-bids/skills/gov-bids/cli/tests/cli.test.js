@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { main, parseArgs } from "../src/cli.js";
+import { main, parseArgs, pickToday } from "../src/cli.js";
+import { localDay } from "../src/util.js";
 import { fixture, govFetch, makeIo, mockFetch, res, standardWorld, tmpDir } from "./helpers.js";
 
 const KW = "janitorial,generator,cylinder head,irrigation,laboratory";
@@ -151,7 +152,8 @@ test("watch: first run is a baseline, second run reports 0 new; both show the cl
   assert.equal(body.new_count, 0);
   assert.equal(body.closing_in_7_days.length, 2);
   const saved = JSON.parse(await readFile(state, "utf8"));
-  assert.deepEqual(saved.sources, ["bonfire", "esbd", "sam"]);
+  assert.deepEqual(saved.sources.filter((x) => !x.startsWith("bonfire:")), ["bonfire", "esbd", "sam"]);
+  assert.ok(saved.sources.includes("bonfire:harriscountytx"), "answered portals are remembered one by one");
   assert.ok(Object.keys(saved.seen).some((k) => k.startsWith("bonfire:harriscountytx:")));
 });
 
@@ -212,4 +214,59 @@ test("Teams: new bids are posted, the state is saved only after the post, and th
   assert.equal(await main(["watch", "--keywords", KW, "--state", state2], bad.io), 1);
   await assert.rejects(readFile(state2, "utf8"), /ENOENT/, "a failed post saves nothing");
   assert.doesNotMatch(bad.out() + bad.err(), /SECRET/);
+});
+
+test("today is the local date: evening in Texas is still today (default America/Chicago), --tz changes it, a bad zone is a usage error", async () => {
+  const evening = Date.parse("2026-12-03T02:00:00Z"); // 8 pm on 2 December in Texas, already 3 December in UTC
+  assert.equal(localDay(evening, "UTC"), "2026-12-03");
+  assert.equal(localDay(evening), "2026-12-02");
+  assert.equal(pickToday({}, evening), "2026-12-02");
+  assert.equal(pickToday({ tz: "UTC" }, evening), "2026-12-03");
+  assert.equal(pickToday({ tz: "Asia/Tokyo" }, evening), "2026-12-03");
+  assert.throws(() => pickToday({ tz: "Mars/Base" }, evening), /not a time zone name/);
+  const bad = makeIo(standardWorld());
+  assert.equal(await main(["search", "--keywords", "x", "--tz", "Mars/Base"], bad.io), 2);
+  assert.match(bad.err(), /--tz: "Mars\/Base" is not a time zone name/);
+});
+
+test("a federal bid due today (local) is still listed in the evening; with --tz UTC it is past due", async () => {
+  const detail = fixture("sam-detail-bc22c7b8.json");
+  detail.data2.solicitation.deadlines.response = "2026-12-02T17:00:00-06:00";
+  const search = fixture("sam-search-mixed.json");
+  for (const h of search._embedded.results) if (/Bastrop/.test(h.title)) { h.responseDateActual = "2026-12-02T17:00:00-06:00"; h.responseDate = "2026-12-02T23:00:00+00:00"; }
+  const world = () => standardWorld({ sam: { generator: search, "cylinder head": search }, samDetail: { bc22c7b8: detail, "632d9ba5": fixture("sam-detail-632d9ba5.json") } });
+  const now = () => Date.parse("2026-12-03T02:00:00Z");
+  const local = makeIo(world(), { now });
+  await main(["search", "--keywords", "generator", "--sources", "sam", "--json"], local.io);
+  assert.ok(JSON.parse(local.out()).rows.some((r) => /Bastrop/.test(r.title)), "due today in Texas time, still open");
+  const utc = makeIo(world(), { now });
+  await main(["search", "--keywords", "generator", "--sources", "sam", "--json", "--tz", "UTC"], utc.io);
+  assert.ok(!JSON.parse(utc.out()).rows.some((r) => /Bastrop/.test(r.title)), "past due when 'today' is the UTC date");
+  const w = makeIo(world(), { now });
+  await main(["watch", "--keywords", "generator", "--sources", "sam", "--state", join(tmpDir(), "s.json"), "--json"], w.io);
+  assert.ok(JSON.parse(w.out()).closing_in_7_days.some((r) => /Bastrop/.test(r.title)), "closing-soon uses local today too");
+});
+
+test("watch: a portal that first answers on a later run is a labelled first check, and is not posted to Teams as new", async () => {
+  const state = join(tmpDir(), "s.json");
+  const posts = [];
+  const teamsFetchImpl = async (url, init) => { posts.push(JSON.parse(init.body)); return res("", { status: 202 }); };
+  const env = { GOV_BIDS_TEAMS_WEBHOOK: "https://example.test/hook" };
+  // first run: the Ride Metro portal is rate limited and does not answer
+  const first = makeIo(standardWorld({ bonfire: { harriscountytx: fixture("bonfire-harriscountytx.json"), ridemetro: () => res("", { status: 429 }) } }), { backoffMs: 1 });
+  assert.equal(await main(["watch", "--keywords", KW, "--state", state, "--sources", "bonfire", "--bonfire-orgs", "harriscountytx,ridemetro"], first.io), 0);
+  const saved = JSON.parse(await readFile(state, "utf8"));
+  assert.ok(saved.sources.includes("bonfire:harriscountytx") && !saved.sources.includes("bonfire:ridemetro"));
+  // second run: both answer; ridemetro's whole list is a first check
+  const second = makeIo(standardWorld(), { teamsFetchImpl, env });
+  assert.equal(await main(["watch", "--keywords", KW, "--state", state, "--sources", "bonfire", "--bonfire-orgs", "harriscountytx,ridemetro"], second.io), 0);
+  assert.match(second.out(), /0 new bids since the last check/);
+  assert.match(second.out(), /First check for Bonfire portal ridemetro: this is the first time it answered, so the 1 bid already open is listed once below/);
+  assert.match(second.out(), /== First check: already open at Bonfire portal ridemetro \(1\) ==/);
+  assert.equal(posts.length, 0, "first-check bids are not posted to Teams as new");
+  const js = makeIo(standardWorld(), { env: {} });
+  await main(["watch", "--keywords", KW, "--state", state, "--sources", "bonfire", "--bonfire-orgs", "harriscountytx,ridemetro", "--json"], js.io);
+  const body = JSON.parse(js.out());
+  assert.deepEqual(body.first_check_for, [], "the third run is ordinary");
+  assert.equal(body.new_count, 0);
 });

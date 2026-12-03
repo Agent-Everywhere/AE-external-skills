@@ -12,6 +12,13 @@ export const clip = (s, n) => (String(s).length > n ? String(s).slice(0, n - 3) 
 
 export const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
+export const DEFAULT_TZ = "America/Chicago";
+
+/** The calendar date (YYYY-MM-DD) of a moment in a time zone; due dates are local dates, so "today" must be too. Throws RangeError for an unknown zone. */
+export function localDay(ms, tz = DEFAULT_TZ) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+}
+
 /** encodeURIComponent leaves ! ' ( ) * alone; encode them too so a markdown link around the URL cannot break. */
 export const encodePath = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 

@@ -8,7 +8,10 @@ import { join, resolve as resolve2 } from "node:path";
 var clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 var splitList = (s) => String(s || "").split(",").map(clean).filter(Boolean);
 var has = (text, term) => clean(text).toLowerCase().includes(String(term).toLowerCase());
-var isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+var DEFAULT_TZ = "America/Chicago";
+function localDay(ms, tz = DEFAULT_TZ) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+}
 var encodePath = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 function makeBid(fields) {
   return {
@@ -265,6 +268,7 @@ function matchField(h, kw) {
 }
 function parseSearchResponse(json) {
   if (!json || typeof json !== "object" || Array.isArray(json)) throw new SamError("unexpected reply from SAM.gov (not an object)");
+  if (!json._embedded && json.page && Number(json.page.totalElements) === 0) return { hits: [], total: 0 };
   const results = json._embedded && json._embedded.results;
   if (!Array.isArray(results)) throw new SamError("unexpected reply from SAM.gov (no result list): the site layout may have changed");
   const total = Number(json.page && json.page.totalElements);
@@ -318,6 +322,7 @@ async function searchSam({ http, keywords, since, stateCode = "TX", today }) {
   for (const b of inState) {
     const d = detailed.get(b.key) || b;
     if (d.pop_states.length && !d.pop_states.includes(want)) continue;
+    if (today && d.due && d.due < today) continue;
     kept.push(d);
   }
   for (const b of unknown) kept.push({ ...b, location_note: b.pop_count ? "state not stated" : "location not stated" });
@@ -336,6 +341,7 @@ async function pingSam({ http }) {
 
 // src/http.js
 var VERSION = "0.1.0";
+var MAX_RETRY_AFTER_S = 60;
 var USER_AGENT = `gov-bids-cli/${VERSION} (read-only public bid check; +https://github.com/Agent-Everywhere/AE-external-skills)`;
 var HttpError = class extends Error {
   constructor(message, status, url) {
@@ -401,7 +407,10 @@ function createHttp({
         stats.retries++;
         let delay = backoffMs * 2 ** (attempt - 1);
         const ra = res && res.headers && res.headers.get && res.headers.get("retry-after");
-        if (ra && Number.isFinite(Number(ra))) delay = Math.max(delay, Number(ra) * 1e3);
+        if (ra && Number.isFinite(Number(ra))) {
+          if (Number(ra) > MAX_RETRY_AFTER_S) throw new HttpError(`${label} asked us to wait ${Math.round(Number(ra))} seconds before trying again (more than the ${MAX_RETRY_AFTER_S} we will wait); try again later`, res.status, url);
+          delay = Math.max(delay, Number(ra) * 1e3);
+        }
         await sleep(delay);
         continue;
       }
@@ -558,6 +567,9 @@ var list = (v, name) => {
   if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new ProfileError(`profile: "${name}" must be a list of text values`);
   return [...new Set(v.map(clean).filter(Boolean))];
 };
+var plainTerm = (t) => clean(t).split(" ").filter((w) => !w.startsWith("!")).join(" ");
+var reachable = (term, search) => search.some((s) => allWordsMatch(plainTerm(term), s));
+var unreachableTerms = (p) => [...p.core, ...p.adjacent].filter((t) => !reachable(t, p.search));
 function normalizeProfile(json, label = "profile") {
   if (!json || typeof json !== "object" || Array.isArray(json)) throw new ProfileError(`${label}: must be a JSON object with core, adjacent, exclude and exclude_agency lists`);
   const p = {
@@ -569,7 +581,7 @@ function normalizeProfile(json, label = "profile") {
     search: list(json.search, "search")
   };
   if (!p.core.length && !p.adjacent.length) throw new ProfileError(`${label}: needs at least one term in "core" or "adjacent"`);
-  if (!p.search.length) p.search = [...new Set([...p.core, ...p.adjacent].map((t) => t.split(" ").filter((w) => !w.startsWith("!")).join(" ")))];
+  p.search = [.../* @__PURE__ */ new Set([...p.search, ...unreachableTerms(p).map(plainTerm)])];
   return p;
 }
 function bundledDir() {
@@ -603,7 +615,8 @@ function classify(title, profile) {
   const coreHits = profile.core.filter((t) => termMatch(title, t));
   const adjHits = coreHits.length ? [] : profile.adjacent.filter((t) => termMatch(title, t));
   if (!coreHits.length && !adjHits.length) return { tier: null, hits: [], excluded: false };
-  const ex = profile.exclude.find((t) => termMatch(title, t));
+  const hits = coreHits.length ? coreHits : adjHits;
+  const ex = profile.exclude.find((t) => termMatch(title, t) && !hits.some((h) => allWordsMatch(plainTerm(h), plainTerm(t))));
   if (ex && !coreHits.length) return { tier: null, hits: [], excluded: true, excluded_by: ex };
   return { tier: coreHits.length ? "core" : "adjacent", hits: coreHits.length ? coreHits : adjHits, excluded: false };
 }
@@ -637,6 +650,7 @@ async function gather({ https, sources = SOURCE_NAMES, keywords, since, stateCod
   const warnings = [];
   const notes = [];
   const report = {};
+  const portals = [];
   let rows = [];
   for (const r of settled) {
     if (!r.ok) {
@@ -645,6 +659,7 @@ async function gather({ https, sources = SOURCE_NAMES, keywords, since, stateCod
       continue;
     }
     report[r.name] = { ok: true, count: r.rows.length };
+    if (r.name === "bonfire" && r.meta.per_org) portals.push(...Object.keys(r.meta.per_org));
     warnings.push(...r.meta.warnings);
     notes.push(...r.meta.notes);
     rows.push(...r.rows);
@@ -656,7 +671,7 @@ async function gather({ https, sources = SOURCE_NAMES, keywords, since, stateCod
   if (hideUnknown) rows = rows.filter((r) => !r.location_note);
   for (const name of Object.keys(report)) if (report[name].ok) report[name].count = rows.filter((r) => r.source === name).length;
   rows.sort((a, b) => (a.tier === b.tier ? 0 : a.tier === "core" ? -1 : 1) || b.posted.localeCompare(a.posted) || (a.due || "9999").localeCompare(b.due || "9999") || a.key.localeCompare(b.key));
-  return { rows, sources: report, warnings, notes, answered: Object.entries(report).filter(([, v]) => v.ok).map(([k]) => k) };
+  return { rows, sources: report, warnings, notes, answered: Object.entries(report).filter(([, v]) => v.ok).map(([k]) => k), portals };
 }
 
 // src/output.js
@@ -708,8 +723,9 @@ ${m}`);
   for (const m of notes || []) out += line(`NOTE: ${m}`);
   return out;
 }
+var unitLabel = (u) => u.startsWith("bonfire:") ? `Bonfire portal ${u.slice(8)}` : u;
 function renderWatch(w) {
-  const { baseline, firstFor = [], fresh, totalMatching, statePath, teams, stateSaved = true, warnings = [], deferred = 0, sources = {}, closing = [], grouped = false } = w;
+  const { baseline, firstFor = [], firstRows = [], fresh, totalMatching, statePath, teams, stateSaved = true, warnings = [], deferred = 0, sources = {}, closing = [], grouped = false } = w;
   let out = "";
   if (baseline) {
     out += line(`First check: no earlier results are saved, so all ${fresh.length} open bid${fresh.length === 1 ? "" : "s"} matching your keywords are reported as new. From the next run only new ones are listed.`);
@@ -718,10 +734,14 @@ function renderWatch(w) {
   } else {
     out += line(`${fresh.length} new bid${fresh.length === 1 ? "" : "s"} since the last check (${totalMatching} open and matching in total).`);
   }
-  if (firstFor.length) out += line(`First check for ${firstFor.join(", ")}: everything currently open from ${firstFor.length === 1 ? "it" : "them"} is listed as new.`);
+  if (firstFor.length) out += line(`First check for ${firstFor.map(unitLabel).join(", ")}: this is the first time ${firstFor.length === 1 ? "it" : "they"} answered, so the ${firstRows.length} bid${firstRows.length === 1 ? "" : "s"} already open ${firstRows.length === 1 ? "is" : "are"} listed once below as the starting picture and not sent to Teams as new.`);
   out += renderSources(sources);
   for (const m of warnings) out += line(m);
   if (fresh.length) out += "\n" + renderRows(fresh, grouped);
+  if (firstRows.length) out += `
+== First check: already open at ${firstFor.map(unitLabel).join(", ")} (${firstRows.length}) ==
+
+` + renderRows(firstRows, grouped);
   out += "\n" + renderClosing(closing);
   if (teams) out += line(`
 Teams: ${teams}`);
@@ -877,23 +897,36 @@ async function saveState(path, state) {
     throw new StateError(`could not save the state file ${path} (${plain(e)}): the next run will report these bids again`);
   }
 }
+var unitOf = (r) => r.source === "bonfire" ? `bonfire:${String(r.key).split(":")[1] || ""}` : r.source;
 function diff({ prev, rows, today, mark, checked = [] }) {
   const baseline = !prev;
   const seen = prev ? prev.seen : {};
   const known = new Set(prev && Array.isArray(prev.sources) ? prev.sources : []);
-  const fresh = rows.filter((r) => !seen[r.key]);
-  const firstFor = baseline ? [] : checked.filter((s) => !known.has(s));
+  if (known.has("bonfire") && ![...known].some((k) => k.startsWith("bonfire:"))) {
+    for (const c of checked) if (c.startsWith("bonfire:")) known.add(c);
+  }
+  const unknown = checked.filter((s) => !known.has(s));
+  const firstFor = baseline ? [] : unknown.filter((s) => !(s.startsWith("bonfire:") && unknown.includes("bonfire")));
+  const firstUnits = new Set(baseline ? [] : unknown);
+  const isNew = rows.filter((r) => !seen[r.key]);
+  const firstRows = isNew.filter((r) => firstUnits.has(unitOf(r)));
+  const fresh = isNew.filter((r) => !firstUnits.has(unitOf(r)));
   const next = {};
   const current = new Set(rows.map((r) => r.key));
   const cutoff = new Date(Date.parse(today) - KEEP_DAYS * 864e5).toISOString().slice(0, 10);
   for (const [k, v] of Object.entries(seen)) {
-    if (current.has(k) || !v.due || v.due >= cutoff) next[k] = v;
+    if (current.has(k)) {
+      next[k] = v;
+      continue;
+    }
+    if (v.due ? v.due >= cutoff : (v.first_seen || "") >= cutoff) next[k] = v;
   }
-  for (const r of mark || fresh) next[r.key] = { source: r.source, id: r.id, title: r.title.slice(0, 120), due: r.due, first_seen: today };
+  for (const r of [...mark || fresh, ...firstRows]) next[r.key] = { source: r.source, id: r.id, title: r.title.slice(0, 120), due: r.due, first_seen: today };
   return {
     baseline,
     firstFor,
     fresh,
+    firstRows,
     state: { version: STATE_VERSION, updated: today, sources: [.../* @__PURE__ */ new Set([...known, ...checked])].sort(), seen: next }
   };
 }
@@ -926,6 +959,7 @@ Options:
                         no place of performance is kept and flagged "location not stated"
   --hide-unknown-location   drop the federal bids flagged "location not stated" / "state not stated"
   --bonfire-orgs LIST   Bonfire portal names (default: ${DEFAULT_ORGS.join(",")})
+  --tz ZONE             time zone that decides what "today" is for past-due, closing-soon and ordering (default ${DEFAULT_TZ})
   --since YYYY-MM-DD    only bids posted on or after this date (Bonfire lists no posting date, so it is not narrowed)
   --limit N             search only: show at most N rows (default 50; 0 = all)
   --agency LIST         keep only agencies whose name contains any of these
@@ -938,10 +972,18 @@ Options:
   --dry-run             watch/notify-teams: print the Teams message, post nothing, save no state
   --json                machine-readable output
 `;
-var VALUE_FLAGS = /* @__PURE__ */ new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "limit", "agency", "exclude-agency", "bonfire-orgs", "state", "teams-webhook", "webhook"]);
+var VALUE_FLAGS = /* @__PURE__ */ new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "tz", "limit", "agency", "exclude-agency", "bonfire-orgs", "state", "teams-webhook", "webhook"]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set(["json", "always", "dry-run", "test", "help", "version", "hide-unknown-location"]);
 var UsageError = class extends Error {
 };
+function pickToday(flags, nowMs) {
+  const tz = flags.tz === void 0 ? DEFAULT_TZ : String(flags.tz);
+  try {
+    return localDay(nowMs, tz);
+  } catch {
+    throw new UsageError(`--tz: "${safe(tz)}" is not a time zone name (for example America/Chicago)`);
+  }
+}
 function safe(v) {
   const t = String(v);
   return /[a-z][a-z0-9+.-]*:|\/\/|[?=&@%]/i.test(t) || t.length > 30 ? "[hidden]" : t;
@@ -1067,7 +1109,7 @@ async function main(argv, io = {}) {
       const limit = flags.limit === void 0 ? 50 : Number(flags.limit);
       if (!Number.isInteger(limit) || limit < 0) throw new UsageError("--limit must be a whole number (0 = no limit)");
       const sources = pickSources(flags);
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: isoDay(now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
       const total = g.rows.length;
       const rows = limit && total > limit ? g.rows.slice(0, limit) : g.rows;
       if (!g.answered.length) {
@@ -1102,7 +1144,7 @@ ${g.warnings.join("\n")}
       const dry = !!flags["dry-run"];
       const prev = await loadState(statePath);
       if (!dry) await ensureWritable(statePath);
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: isoDay(now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
       if (!g.answered.length) {
         stderr(`gov-bids: no source answered, so nothing was checked and no state was saved:
 ${g.warnings.join("\n")}
@@ -1110,19 +1152,20 @@ ${g.warnings.join("\n")}
         return 1;
       }
       const { warnings, notes } = g;
-      const today = isoDay(now());
-      const first = diff({ prev, rows: g.rows, today, checked: g.answered });
-      const { baseline, firstFor, fresh } = first;
+      const today = pickToday(flags, now());
+      const checked = [...g.answered, ...g.portals.map((o) => `bonfire:${o}`)];
+      const first = diff({ prev, rows: g.rows, today, checked });
+      const { baseline, firstFor, fresh, firstRows } = first;
       const closing = closingSoon(g.rows, today, 7);
       const wantPost = !!webhook && (fresh.length > 0 || !!flags.always);
       const sel = wantPost ? selectForTeams(fresh, today) : { listed: fresh, unlisted: [] };
       const payloads = wantPost ? buildPayloads({ rows: sel.listed, unlisted: sel.unlisted.length, baseline, keywords: profile ? [profile.name || "your profile"] : keywords }) : [];
-      const { state } = diff({ prev, rows: g.rows, today, mark: sel.listed, checked: g.answered });
+      const { state } = diff({ prev, rows: g.rows, today, mark: sel.listed, checked });
       if (dry) {
         if (payloads.length) stdout(JSON.stringify(payloads, null, 2) + "\n");
         else stdout("dry run: nothing would be posted to Teams.\n");
         for (const m of warnings) stdout(m + "\n");
-        stdout(`dry run: ${fresh.length} new${baseline ? " (first check)" : ""}${payloads.length ? `, ${payloads.length} Teams card${payloads.length === 1 ? "" : "s"}` : ""}; nothing posted, no state saved.
+        stdout(`dry run: ${fresh.length} new${baseline ? " (first check)" : ""}${firstRows.length ? `, ${firstRows.length} more from a first check of ${firstFor.join(", ")} (not posted to Teams)` : ""}${payloads.length ? `, ${payloads.length} Teams card${payloads.length === 1 ? "" : "s"}` : ""}; nothing posted, no state saved.
 `);
         return 0;
       }
@@ -1142,8 +1185,8 @@ ${g.warnings.join("\n")}
           teams = `FAILED after ${sent} of ${payloads.length} message${payloads.length === 1 ? "" : "s"} (see error)`;
         }
       } else if (webhook) teams = "nothing new, nothing posted.";
-      const base = { baseline, firstFor, fresh, totalMatching: g.rows.length, statePath, teams, warnings, notes, deferred: sel.unlisted.length, sources: g.sources, closing, grouped: !!profile };
-      const jsonCore = { by_tier: tierCounts(g.rows), baseline, new_count: fresh.length, total_matching: g.rows.length, sources_answered: g.answered, sources: g.sources, warnings, notes, new: fresh, closing_in_7_days: closing };
+      const base = { baseline, firstFor, fresh, firstRows, totalMatching: g.rows.length, statePath, teams, warnings, notes, deferred: sel.unlisted.length, sources: g.sources, closing, grouped: !!profile };
+      const jsonCore = { by_tier: tierCounts(g.rows), baseline, new_count: fresh.length, first_check_for: firstFor, first_check_count: firstRows.length, total_matching: g.rows.length, sources_answered: g.answered, sources: g.sources, warnings, notes, new: fresh, first_check: firstRows, closing_in_7_days: closing };
       if (teamsError) {
         if (flags.json) stdout(JSON.stringify({ ...jsonCore, teams: "failed", state_saved: false }, null, 2) + "\n");
         else stdout(renderWatch({ ...base, stateSaved: false }));

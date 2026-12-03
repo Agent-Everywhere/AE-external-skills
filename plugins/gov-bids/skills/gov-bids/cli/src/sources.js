@@ -26,6 +26,7 @@ export async function gather({ https, sources = SOURCE_NAMES, keywords, since, s
   const warnings = [];
   const notes = [];
   const report = {};
+  const portals = []; // Bonfire portals that answered
   let rows = [];
   for (const r of settled) {
     if (!r.ok) {
@@ -34,6 +35,7 @@ export async function gather({ https, sources = SOURCE_NAMES, keywords, since, s
       continue;
     }
     report[r.name] = { ok: true, count: r.rows.length };
+    if (r.name === "bonfire" && r.meta.per_org) portals.push(...Object.keys(r.meta.per_org));
     warnings.push(...r.meta.warnings);
     notes.push(...r.meta.notes);
     rows.push(...r.rows);
@@ -47,5 +49,5 @@ export async function gather({ https, sources = SOURCE_NAMES, keywords, since, s
   for (const name of Object.keys(report)) if (report[name].ok) report[name].count = rows.filter((r) => r.source === name).length;
   // Newest posted first (Bonfire lists no posting date, so its bids sort after the dated ones), then soonest due.
   rows.sort((a, b) => (a.tier === b.tier ? 0 : a.tier === "core" ? -1 : 1) || b.posted.localeCompare(a.posted) || (a.due || "9999").localeCompare(b.due || "9999") || a.key.localeCompare(b.key));
-  return { rows, sources: report, warnings, notes, answered: Object.entries(report).filter(([, v]) => v.ok).map(([k]) => k) };
+  return { rows, sources: report, warnings, notes, answered: Object.entries(report).filter(([, v]) => v.ok).map(([k]) => k), portals };
 }

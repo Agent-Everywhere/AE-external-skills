@@ -9,7 +9,7 @@ import { createHttp, HttpError, VERSION } from "./http.js";
 import { renderSearch, renderWatch } from "./output.js";
 import { ENV_VAR, TeamsError, buildPayloads, postToTeams, selectForTeams } from "./teams.js";
 import { StateError, closingSoon, diff, ensureWritable, loadState, saveState } from "./watch.js";
-import { isoDay, splitList } from "./util.js";
+import { DEFAULT_TZ, localDay, splitList } from "./util.js";
 import { ProfileError, loadProfile, withKeywords } from "./profile.js";
 
 const HELP = `gov-bids ${VERSION}: check public government bid boards for new bids. Read-only, no login.
@@ -35,6 +35,7 @@ Options:
                         no place of performance is kept and flagged "location not stated"
   --hide-unknown-location   drop the federal bids flagged "location not stated" / "state not stated"
   --bonfire-orgs LIST   Bonfire portal names (default: ${DEFAULT_ORGS.join(",")})
+  --tz ZONE             time zone that decides what "today" is for past-due, closing-soon and ordering (default ${DEFAULT_TZ})
   --since YYYY-MM-DD    only bids posted on or after this date (Bonfire lists no posting date, so it is not narrowed)
   --limit N             search only: show at most N rows (default 50; 0 = all)
   --agency LIST         keep only agencies whose name contains any of these
@@ -48,10 +49,16 @@ Options:
   --json                machine-readable output
 `;
 
-const VALUE_FLAGS = new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "limit", "agency", "exclude-agency", "bonfire-orgs", "state", "teams-webhook", "webhook"]);
+const VALUE_FLAGS = new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "tz", "limit", "agency", "exclude-agency", "bonfire-orgs", "state", "teams-webhook", "webhook"]);
 const BOOL_FLAGS = new Set(["json", "always", "dry-run", "test", "help", "version", "hide-unknown-location"]);
 
 export class UsageError extends Error {}
+
+/** Today's date (YYYY-MM-DD) in the --tz zone (default America/Chicago): bid due dates are local dates, not UTC. */
+export function pickToday(flags, nowMs) {
+  const tz = flags.tz === undefined ? DEFAULT_TZ : String(flags.tz);
+  try { return localDay(nowMs, tz); } catch { throw new UsageError(`--tz: "${safe(tz)}" is not a time zone name (for example America/Chicago)`); }
+}
 
 /** A token from the command line, safe to show in an error: anything that looks like a URL or a secret is hidden. */
 export function safe(v) {
@@ -164,7 +171,7 @@ export async function main(argv, io = {}) {
       const limit = flags.limit === undefined ? 50 : Number(flags.limit);
       if (!Number.isInteger(limit) || limit < 0) throw new UsageError("--limit must be a whole number (0 = no limit)");
       const sources = pickSources(flags);
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: isoDay(now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
       const total = g.rows.length;
       const rows = limit && total > limit ? g.rows.slice(0, limit) : g.rows;
       if (!g.answered.length) { stderr(`gov-bids: no source answered:\n${g.warnings.join("\n")}\n`); return 1; }
@@ -194,25 +201,26 @@ export async function main(argv, io = {}) {
       const dry = !!flags["dry-run"];
       const prev = await loadState(statePath);
       if (!dry) await ensureWritable(statePath); // before anything is posted
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: isoDay(now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
       if (!g.answered.length) { stderr(`gov-bids: no source answered, so nothing was checked and no state was saved:\n${g.warnings.join("\n")}\n`); return 1; }
       const { warnings, notes } = g;
-      const today = isoDay(now());
-      const first = diff({ prev, rows: g.rows, today, checked: g.answered });
-      const { baseline, firstFor, fresh } = first;
+      const today = pickToday(flags, now());
+      const checked = [...g.answered, ...g.portals.map((o) => `bonfire:${o}`)];
+      const first = diff({ prev, rows: g.rows, today, checked });
+      const { baseline, firstFor, fresh, firstRows } = first;
       const closing = closingSoon(g.rows, today, 7);
 
       const wantPost = !!webhook && (fresh.length > 0 || !!flags.always);
       // With Teams, only the bids actually listed in a card are marked as seen; the rest are reported again next run.
       const sel = wantPost ? selectForTeams(fresh, today) : { listed: fresh, unlisted: [] };
       const payloads = wantPost ? buildPayloads({ rows: sel.listed, unlisted: sel.unlisted.length, baseline, keywords: profile ? [profile.name || "your profile"] : keywords }) : [];
-      const { state } = diff({ prev, rows: g.rows, today, mark: sel.listed, checked: g.answered });
+      const { state } = diff({ prev, rows: g.rows, today, mark: sel.listed, checked });
 
       if (dry) {
         if (payloads.length) stdout(JSON.stringify(payloads, null, 2) + "\n");
         else stdout("dry run: nothing would be posted to Teams.\n");
         for (const m of warnings) stdout(m + "\n");
-        stdout(`dry run: ${fresh.length} new${baseline ? " (first check)" : ""}${payloads.length ? `, ${payloads.length} Teams card${payloads.length === 1 ? "" : "s"}` : ""}; nothing posted, no state saved.\n`);
+        stdout(`dry run: ${fresh.length} new${baseline ? " (first check)" : ""}${firstRows.length ? `, ${firstRows.length} more from a first check of ${firstFor.join(", ")} (not posted to Teams)` : ""}${payloads.length ? `, ${payloads.length} Teams card${payloads.length === 1 ? "" : "s"}` : ""}; nothing posted, no state saved.\n`);
         return 0;
       }
 
@@ -229,8 +237,8 @@ export async function main(argv, io = {}) {
           teams = `posted ${sel.listed.length} bid${sel.listed.length === 1 ? "" : "s"} in ${payloads.length} message${payloads.length === 1 ? "" : "s"}${sel.unlisted.length ? `, plus a note that ${sel.unlisted.length} more were not listed` : ""}.`;
         } catch (e) { teamsError = e; teams = `FAILED after ${sent} of ${payloads.length} message${payloads.length === 1 ? "" : "s"} (see error)`; }
       } else if (webhook) teams = "nothing new, nothing posted.";
-      const base = { baseline, firstFor, fresh, totalMatching: g.rows.length, statePath, teams, warnings, notes, deferred: sel.unlisted.length, sources: g.sources, closing, grouped: !!profile };
-      const jsonCore = { by_tier: tierCounts(g.rows), baseline, new_count: fresh.length, total_matching: g.rows.length, sources_answered: g.answered, sources: g.sources, warnings, notes, new: fresh, closing_in_7_days: closing };
+      const base = { baseline, firstFor, fresh, firstRows, totalMatching: g.rows.length, statePath, teams, warnings, notes, deferred: sel.unlisted.length, sources: g.sources, closing, grouped: !!profile };
+      const jsonCore = { by_tier: tierCounts(g.rows), baseline, new_count: fresh.length, first_check_for: firstFor, first_check_count: firstRows.length, total_matching: g.rows.length, sources_answered: g.answered, sources: g.sources, warnings, notes, new: fresh, first_check: firstRows, closing_in_7_days: closing };
 
       if (teamsError) {
         // Nothing is recorded: the same bids are reported again on the next run (cards already delivered may repeat).

@@ -2,7 +2,8 @@
 // (adjacent), and what to ignore (exclude). Every bid gets tier "core" or "adjacent", or is dropped.
 //
 // A profile is a JSON file: { "core": [...], "adjacent": [...], "exclude": [...], "exclude_agency": [...] }, plus optional
-// "search" (the broad words sent to the bid boards; default: core + adjacent).
+// "search" (the broad words sent to the bid boards; default: core + adjacent). Whatever "search" lists, every core and
+// adjacent term is made reachable: a term that none of the search words can find is added to the search list.
 //
 // Term rules (applied to the bid title): a term of several words matches when every word is in the title as a whole word,
 // in any order (plurals allowed). "tire" does not match "retirement". A word written "!line" after a term means "not when
@@ -11,7 +12,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, resolve, sep } from "node:path";
-import { clean, has, wordRx } from "./util.js";
+import { allWordsMatch, clean, has, wordRx } from "./util.js";
 
 export class ProfileError extends Error {}
 
@@ -44,6 +45,15 @@ const list = (v, name) => {
   return [...new Set(v.map(clean).filter(Boolean))];
 };
 
+/** A term without its "!word" parts: the plain words a bid title must contain. */
+export const plainTerm = (t) => clean(t).split(" ").filter((w) => !w.startsWith("!")).join(" ");
+
+/** Can a search entry find every title the term matches? True when all words of the entry are words of the term. */
+export const reachable = (term, search) => search.some((s) => allWordsMatch(plainTerm(term), s));
+
+/** Core and adjacent terms that none of the search entries can find (such a term could never match a bid). */
+export const unreachableTerms = (p) => [...p.core, ...p.adjacent].filter((t) => !reachable(t, p.search));
+
 export function normalizeProfile(json, label = "profile") {
   if (!json || typeof json !== "object" || Array.isArray(json)) throw new ProfileError(`${label}: must be a JSON object with core, adjacent, exclude and exclude_agency lists`);
   const p = {
@@ -55,7 +65,8 @@ export function normalizeProfile(json, label = "profile") {
     search: list(json.search, "search"),
   };
   if (!p.core.length && !p.adjacent.length) throw new ProfileError(`${label}: needs at least one term in "core" or "adjacent"`);
-  if (!p.search.length) p.search = [...new Set([...p.core, ...p.adjacent].map((t) => t.split(" ").filter((w) => !w.startsWith("!")).join(" ")))];
+  // Terms no search word can find are searched for as written, so a term can never be silently unreachable.
+  p.search = [...new Set([...p.search, ...unreachableTerms(p).map(plainTerm)])];
   return p;
 }
 
@@ -86,13 +97,16 @@ export function withKeywords(profile, keywords) {
 
 /**
  * Tier of a title: { tier: "core"|"adjacent"|null, hits: [term...], excluded: bool }.
- * No term hit = null. An exclude term drops the title unless a core term also hits.
+ * No term hit = null. An exclude term drops the title unless a core term also hits. An exclude term that is made only of
+ * words of a term that hit (exclude "upfit" next to adjacent "body upfit repair") does not count: it cannot contradict
+ * the term that found the bid.
  */
 export function classify(title, profile) {
   const coreHits = profile.core.filter((t) => termMatch(title, t));
   const adjHits = coreHits.length ? [] : profile.adjacent.filter((t) => termMatch(title, t));
   if (!coreHits.length && !adjHits.length) return { tier: null, hits: [], excluded: false };
-  const ex = profile.exclude.find((t) => termMatch(title, t));
+  const hits = coreHits.length ? coreHits : adjHits;
+  const ex = profile.exclude.find((t) => termMatch(title, t) && !hits.some((h) => allWordsMatch(plainTerm(h), plainTerm(t))));
   if (ex && !coreHits.length) return { tier: null, hits: [], excluded: true, excluded_by: ex };
   return { tier: coreHits.length ? "core" : "adjacent", hits: coreHits.length ? coreHits : adjHits, excluded: false };
 }

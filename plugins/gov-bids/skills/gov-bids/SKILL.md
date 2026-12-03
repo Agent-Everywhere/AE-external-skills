@@ -108,7 +108,11 @@ A profile is a small JSON file with four lists, written in the words an agency w
   (`truck repair` matches "Repair of trucks"). `tire` does not match "retirement"; `bus` does not match "business".
   Writing `!line` after a word means "not when that word comes right after", so `transmission !line !tower` matches
   "transmission rebuild" but not "transmission line". An optional `"search": [...]` list sets the broad words sent to the
-  bid boards (default: all core and adjacent terms).
+  bid boards (default: all core and adjacent terms). Whatever the list holds, every core and adjacent term is made
+  reachable: a term that no search word can find is added to the search list, so a term can never silently match nothing.
+  An exclude term that is made only of words of the term that found the bid (exclude `upfit` next to adjacent
+  `body upfit repair`) is ignored for that bid. Make excludes specific (`vehicle rental`, `paint only`), because an
+  exclude drops a bid unless a core term also hits.
 
 ```sh
 PROFILE="$(dirname "$GB")/../../profiles/heavy-truck-repair.json"   # bundled profile (a bare name also works: --profile heavy-truck-repair)
@@ -182,16 +186,20 @@ node "$GB" watch --keywords "janitorial,custodial,HVAC" --state ./gov-bids/state
 - **The first run has nothing to compare with**, so it reports everything currently open as new and says so
   ("First check ..."). Tell the user that this first list is the whole current picture, and that from the next run
   on only genuinely new bids appear. A source that was down on that day, or that is added later, gets its own first
-  check ("First check for sam ...").
+  check ("First check for sam ..."). The same goes for a single Bonfire portal that was skipped or rate limited
+  earlier, or is added later with `--bonfire-orgs`: its whole open list is shown once under "First check: already
+  open at Bonfire portal NAME" and is NOT posted to Teams as new.
 - **Every later run** lists only new ones, or says "0 new bids". Say plainly when there is nothing new; do not pad it.
 - **Closing in the next 7 days** is printed on every run: all matching open bids (new or already reported) due within
   7 days, soonest first, as a reminder. Mention it even when nothing is new.
 - A bid that gets an addendum is not reported again; only a new bid is.
 - Changing the keywords is fine: bids that match a new keyword show up as new on the next run.
 - Keep the state file. If it is deleted the next run is a first check again.
-- Add `--json` for machine-readable output (`new_count`, `new`, `closing_in_7_days`, `total_matching`, `baseline`,
-  `sources`, `warnings`).
-- `watch` exits with an error, and saves nothing, only if **no** source answered.
+- Add `--json` for machine-readable output (`new_count`, `new`, `first_check_for`, `first_check`, `closing_in_7_days`,
+  `total_matching`, `baseline`, `sources`, `warnings`).
+- `watch` exits with an error, and saves nothing, if **no** source answered (it also does so when a Teams post fails or the state file cannot be written).
+- "Today" for past-due, closing-in-7-days and Teams ordering is the local date in `--tz` (default `America/Chicago`),
+  because due dates are local dates; a bid due today still counts as open in the evening.
 
 ### Make it a daily check
 

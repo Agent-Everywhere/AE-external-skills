@@ -50,8 +50,10 @@ export function renderSearch({ rows, total, sources, warnings, notes, grouped = 
   return out;
 }
 
+const unitLabel = (u) => (u.startsWith("bonfire:") ? `Bonfire portal ${u.slice(8)}` : u);
+
 export function renderWatch(w) {
-  const { baseline, firstFor = [], fresh, totalMatching, statePath, teams, stateSaved = true, warnings = [], deferred = 0, sources = {}, closing = [], grouped = false } = w;
+  const { baseline, firstFor = [], firstRows = [], fresh, totalMatching, statePath, teams, stateSaved = true, warnings = [], deferred = 0, sources = {}, closing = [], grouped = false } = w;
   let out = "";
   if (baseline) {
     out += line(`First check: no earlier results are saved, so all ${fresh.length} open bid${fresh.length === 1 ? "" : "s"} matching your keywords are reported as new. From the next run only new ones are listed.`);
@@ -60,10 +62,11 @@ export function renderWatch(w) {
   } else {
     out += line(`${fresh.length} new bid${fresh.length === 1 ? "" : "s"} since the last check (${totalMatching} open and matching in total).`);
   }
-  if (firstFor.length) out += line(`First check for ${firstFor.join(", ")}: everything currently open from ${firstFor.length === 1 ? "it" : "them"} is listed as new.`);
+  if (firstFor.length) out += line(`First check for ${firstFor.map(unitLabel).join(", ")}: this is the first time ${firstFor.length === 1 ? "it" : "they"} answered, so the ${firstRows.length} bid${firstRows.length === 1 ? "" : "s"} already open ${firstRows.length === 1 ? "is" : "are"} listed once below as the starting picture and not sent to Teams as new.`);
   out += renderSources(sources);
   for (const m of warnings) out += line(m);
   if (fresh.length) out += "\n" + renderRows(fresh, grouped);
+  if (firstRows.length) out += `\n== First check: already open at ${firstFor.map(unitLabel).join(", ")} (${firstRows.length}) ==\n\n` + renderRows(firstRows, grouped);
   out += "\n" + renderClosing(closing);
   if (teams) out += line(`\nTeams: ${teams}`);
   if (deferred) out += line(`${deferred} of these were not listed individually in Teams and are not marked as seen, so they will be reported again in the next check.`);

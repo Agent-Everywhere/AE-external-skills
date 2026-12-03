@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ProfileError, applyProfile, classify, loadProfile, normalizeProfile, termMatch, withKeywords } from "../src/profile.js";
+import { ProfileError, applyProfile, classify, loadProfile, normalizeProfile, reachable, termMatch, unreachableTerms, withKeywords } from "../src/profile.js";
 import { makeBid } from "../src/util.js";
 import { tmpDir } from "./helpers.js";
 
@@ -88,4 +88,45 @@ test("the shipped heavy-truck-repair profile: real titles land in the right tier
     assert.equal(tier(t), null, t);
   }
   assert.equal(tier("Retirement planning seminar"), null);
+});
+
+test("every core and adjacent term of the shipped profile is reachable: some search entry has only words of that term", async () => {
+  const raw = JSON.parse(await readFile(here, "utf8"));
+  const prof = await loadProfile(here);
+  assert.deepEqual(unreachableTerms({ ...prof, search: raw.search }), [], "the search list in the file itself covers every term");
+  assert.deepEqual(prof.search, [...new Set(raw.search)], "so loading adds nothing");
+  for (const t of [...prof.core, ...prof.adjacent]) assert.ok(reachable(t, raw.search), t);
+  assert.ok(raw.search.length <= 60, `keep the live request count sane (${raw.search.length} search words)`);
+});
+
+test("a profile whose search list misses a term gets that term added, so it can never be silently unreachable", () => {
+  const prof = normalizeProfile({ core: ["brake repair", "truck repair"], adjacent: ["hydraulic", "transmission !line"], search: ["truck repair"] });
+  assert.deepEqual(unreachableTerms({ ...prof, search: ["truck repair"] }), ["brake repair", "hydraulic", "transmission !line"]);
+  assert.deepEqual(prof.search, ["truck repair", "brake repair", "hydraulic", "transmission"]);
+  assert.equal(reachable("heavy duty truck repair", ["truck repair"]), true);
+  assert.equal(reachable("brake repair", ["truck repair"]), false);
+});
+
+test("an exclude term made only of words of the term that hit does not contradict it", () => {
+  const prof = normalizeProfile({ core: ["truck repair"], adjacent: ["body upfit repair", "towing"], exclude: ["upfit", "towing software"] });
+  assert.equal(classify("Body upfit repair services", prof).tier, "adjacent", "exclude 'upfit' cannot kill adjacent 'body upfit repair'");
+  assert.equal(classify("Towing software", prof).tier, null, "an exclude with a word beyond the hit still applies");
+  assert.equal(classify("Truck upfit and towing", prof).tier, null, "and so does one that is unrelated to the hit");
+});
+
+test("shipped profile: each core/adjacent term, used as a title, is kept and never killed by an exclude", async () => {
+  const prof = await loadProfile(here);
+  for (const t of prof.core) assert.equal(classify(t, prof).tier, "core", t);
+  for (const t of prof.adjacent) assert.ok(["core", "adjacent"].includes(classify(t, prof).tier), `${t} (${JSON.stringify(classify(t, prof))})`);
+});
+
+test("shipped profile: adjacent bids the broad excludes used to kill are kept, the real noise is still dropped", async () => {
+  const prof = await loadProfile(here);
+  const tier = (t) => classify(t, prof).tier;
+  for (const t of ["Body Upfit Repair Services for Public Works", "Towing Services - Paint and Body Work Included", "Tire Service Training Included", "Hydraulic repair, parts and filters included", "Wrecker Service with Rental Car Reimbursement", "Towing of vehicles and chassis"]) {
+    assert.equal(tier(t), "adjacent", t);
+  }
+  for (const t of ["Hydraulic Fluid Purchase", "Towing Dispatch Software", "Vehicle Rental Services for Tire Program", "New Chassis Purchase for Towing Fleet", "Cab and Chassis Purchase, Wrecker", "Truck Upfit for Light Bars and Tire Racks", "Generator Installation and Hydraulic Lift", "Local Let Maintenance Contract, Hydraulic Cement", "Annual Contract for Custodial Equipment Repairs", "Parking Garage Operations", "48--VALVE,HYDRAULIC,RELIEF", "PUMP,HYDRAULIC", "43--RESERVOIR,HYDRAULIC, IN REPAIR/MODIFICATION OF", "RFP - Wide Area Network Refresh, Maintenance and Support Services for the Harris County Toll Road Authority", "Door Frame Repair"]) {
+    assert.equal(tier(t), null, t);
+  }
 });

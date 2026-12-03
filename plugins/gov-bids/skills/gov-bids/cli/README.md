@@ -24,7 +24,7 @@ exits 1 only when no source answered.
 `--profile FILE` (or a bundled name such as `heavy-truck-repair`, from `../profiles/`) replaces `--keywords`. The profile's
 `search` words (default: every core and adjacent term) go to the sources; each returned bid is then re-checked against the
 profile by title (`src/profile.js`): core term hit = `tier: core`; else adjacent term hit = `tier: adjacent`; no hit = dropped; an
-exclude term drops the bid unless a core term also hits; `exclude_agency` drops by agency name. Terms are whole-word, any
+exclude term drops the bid unless a core term also hits (an exclude made only of words of the hit term is ignored for that bid); `exclude_agency` drops by agency name. Every core/adjacent term is made reachable: one that no `search` word can find is appended to the search list. Terms are whole-word, any
 order, plurals allowed; `word !next` = not when `next` follows. `search` output groups Core first, then Adjacent.
 
 ## Sources (discovery notes, checked 2026-12-02)
@@ -74,7 +74,7 @@ GET https://<portal>.bonfirehub.com/PublicPortal/getOpenPublicOpportunitiesSecti
 
 No login. Reply: `{ success:1, message, payload:{ projects:{ "<ProjectID>":{ ProjectID, ReferenceID, ProjectName, DateClose
 ("YYYY-MM-DD HH:MM:SS"), DepartmentID, ... } }, departments:{ "<id>":{DepartmentName} } | [] } }`. No description, posting date or
-contact, so keywords are matched against `ProjectName` (every word of the keyword, as a substring, any order) and `posted` is
+contact, so keywords are matched against `ProjectName` (every word of the keyword, as a whole word, any order, plurals allowed) and `posted` is
 empty. The bid link is `https://<portal>.bonfirehub.com/opportunities/<ProjectID>` (Bonfire's standard public bid link; a plain
 `curl` is answered by Cloudflare's browser check, so it was not verified outside a browser); the portal page
 `.../portal/?tab=openOpportunities` is in the JSON as `portal_url`.
@@ -83,6 +83,13 @@ Cloudflare answers `429` after about 10 calls a minute from one address. The CLI
 least 6 seconds apart, with no retries. A `429`, an HTML challenge page or any error skips that portal with a warning; after a
 `429` it waits 30 s before the next portal, and a second `429` in a row skips the remaining portals. If every portal fails, the
 source is reported as failed. Portal names must be lowercase letters, digits and hyphens (they become part of a host name).
+
+## Time zone and waiting limits
+
+Due dates are local dates, so "today" (past-due filter, closing in 7 days, Teams ordering) is the date in `--tz` (default
+`America/Chicago`), not the UTC date: a bid due today stays open all evening. A `Retry-After` of up to 60 seconds on a `429`/`5xx`
+is waited out; a longer one fails that request at once with a message (that source is reported as not answering, Bonfire skips that
+portal), so a scheduled run never hangs for an hour.
 
 ## Teams message
 
@@ -97,7 +104,9 @@ seen.
 
 `watch` keeps `{ "version": 1, "updated": "YYYY-MM-DD", "sources": ["bonfire","esbd","sam"], "seen": { "<key>": { "source", "id", "title", "due", "first_seen" } } }`.
 Keys are per source: `esbd:<internalid>`, `sam:<notice id>`, `bonfire:<portal>:<ProjectID>`. A bid is "new" the first time its key
-is not in `seen`. `sources` lists the sources that have answered at least once; a source missing from it gets its own first check.
+is not in `seen`. `sources` lists the sources, and each Bonfire portal (`bonfire:<portal>`), that have answered at least once; one missing from it gets its
+own first check: its open list is shown once, recorded as seen, and not posted to Teams as new. (A state file that lists `bonfire` but
+no portals counts the portals that answer as already known.)
 A source that does not answer on a run keeps its remembered bids, so they are not reported again when it returns. Entries are dropped
-120 days after their due date once they no longer appear. A missing file is a first run; a corrupt file is an error, never a silent
+120 days after their due date (or, with no due date, after they were first seen) once they no longer appear. A missing file is a first run; a corrupt file is an error, never a silent
 reset. The file is written atomically (temp file, then rename).

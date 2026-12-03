@@ -4,7 +4,7 @@
     "heavy duty truck repair", "heavy truck repair", "heavy truck maintenance", "truck maintenance repair", "truck repair", "truck maintenance",
     "fleet maintenance", "fleet repair", "fleet preventive maintenance", "fleet service",
     "vehicle maintenance repair", "vehicle repair", "vehicle maintenance", "commercial vehicle repair",
-    "mobile truck repair", "mobile fleet", "mobile repair", "road service", "roadside repair",
+    "mobile truck repair", "mobile fleet", "mobile repair", "roadside repair",
     "diesel engine repair", "diesel repair", "engine overhaul", "engine repair",
     "transmission repair", "transmission service", "transmission rebuild", "differential repair", "dpf", "aftertreatment", "emissions repair",
     "brake repair", "dot inspection",
@@ -16,25 +16,31 @@
   ],
   "adjacent": [
     "towing", "wrecker service", "wrecker", "tire service", "tire repair", "tire retread", "retread", "roadside tire",
-    "heavy equipment repair", "equipment repair",
+    "heavy equipment repair",
     "generator preventive maintenance", "generator maintenance", "generator repair", "generator inspection", "standby generator", "stationary diesel engine",
-    "hydraulic repair", "hydraulic", "liftgate", "truck body repair", "body upfit repair", "fuel system repair",
+    "hydraulic repair", "hydraulic service", "liftgate", "truck body repair", "body upfit repair", "fuel system repair",
     "wheel alignment", "front end repair", "reefer repair", "refrigeration repair",
-    "fleet management", "garage operations", "welding fabrication", "frame repair", "heavy duty collision"
+    "fleet management", "fleet garage", "welding fabrication", "truck frame repair", "heavy duty collision"
   ],
   "exclude": [
     "generator installation", "generator install", "install generator", "generator purchase", "purchase generator",
-    "switchgear", "automatic transfer switch", "ats", "ups", "electrical", "hvac", "boiler", "chiller", "transformer", "power distribution",
+    "switchgear", "automatic transfer switch", "ats", "ups battery", "ups system", "electrical contractor", "hvac", "boiler", "chiller", "transformer", "power distribution",
     "transmission line", "transmission lines", "transmission tower", "retirement",
-    "purchase truck", "purchase vehicle", "lease truck", "lease vehicle", "rental", "chassis", "upfit", "vehicle modification", "light bar",
+    "purchase truck", "purchase vehicle", "lease truck", "lease vehicle", "vehicle rental", "truck rental", "equipment rental", "cab chassis", "chassis purchase", "new chassis",
+    "upfit !repair", "hydraulic cement", "repair modification", "vehicle modification", "light bar",
     "fuel card", "fuel station", "car wash", "detailing",
-    "software", "telematics", "gps", "fleet management software", "vehicle lift",
-    "aftermarket parts", "auto body", "paint", "passenger car", "motorcycle", "boat", "outboard", "aircraft", "helicopter", "railcar", "elevator",
-    "janitorial", "training", "fluid", "lubricant", "motor oil", "filters"
+    "software", "telematics", "gps tracking", "fleet management software", "vehicle lift",
+    "aftermarket parts", "auto body", "paint only", "paint supplies", "passenger car", "motorcycle", "boat", "outboard", "aircraft", "helicopter", "railcar", "elevator",
+    "janitorial", "training course", "training program", "driver training", "hydraulic fluid", "transmission fluid", "diesel exhaust fluid", "fluid lubricant", "bulk lubricant", "motor oil", "oil filters", "filters only"
   ],
   "exclude_agency": ["retirement"],
   "search": [
-    "truck repair", "heavy duty truck", "fleet maintenance", "fleet repair", "vehicle maintenance", "vehicle repair", "diesel", "transmission",
-    "preventive maintenance", "bus maintenance", "towing", "wrecker", "tire", "heavy equipment", "generator maintenance", "mobile repair", "trailer repair"
+    "truck repair", "truck maintenance", "fleet maintenance", "fleet repair", "fleet service", "fleet management", "mobile fleet", "vehicle maintenance", "vehicle repair",
+    "diesel", "transmission", "differential", "engine repair", "engine overhaul", "emissions", "dpf", "aftertreatment", "brake", "dot inspection",
+    "preventive maintenance", "bus maintenance", "bus repair", "tractor", "trailer repair", "mobile repair", "roadside repair",
+    "towing", "wrecker", "tire", "retread", "alignment", "front end repair", "truck frame", "heavy duty collision", "body repair", "welding", "fleet garage",
+    "heavy equipment repair", "hydraulic repair", "hydraulic service", "liftgate", "reefer", "refrigeration", "fuel system", "fire apparatus", "ambulance", "parts labor",
+    "generator maintenance", "generator repair", "generator inspection", "standby generator",
+    "freightliner", "kenworth", "peterbilt", "cummins"
   ]
 }

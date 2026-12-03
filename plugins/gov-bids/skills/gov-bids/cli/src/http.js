@@ -3,6 +3,7 @@
 // non-200 is a clear error. Redirects are never followed.
 
 export const VERSION = "0.1.0";
+export const MAX_RETRY_AFTER_S = 60; // a longer Retry-After is not waited out: that source fails with a warning instead
 export const USER_AGENT = `gov-bids-cli/${VERSION} (read-only public bid check; +https://github.com/Agent-Everywhere/AE-external-skills)`;
 
 export class HttpError extends Error {
@@ -65,7 +66,10 @@ export function createHttp({
         stats.retries++;
         let delay = backoffMs * 2 ** (attempt - 1);
         const ra = res && res.headers && res.headers.get && res.headers.get("retry-after");
-        if (ra && Number.isFinite(Number(ra))) delay = Math.max(delay, Number(ra) * 1000);
+        if (ra && Number.isFinite(Number(ra))) {
+          if (Number(ra) > MAX_RETRY_AFTER_S) throw new HttpError(`${label} asked us to wait ${Math.round(Number(ra))} seconds before trying again (more than the ${MAX_RETRY_AFTER_S} we will wait); try again later`, res.status, url);
+          delay = Math.max(delay, Number(ra) * 1000);
+        }
         await sleep(delay);
         continue;
       }

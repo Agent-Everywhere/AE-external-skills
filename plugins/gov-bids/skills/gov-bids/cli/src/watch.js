@@ -1,8 +1,9 @@
 // Daily watch: run the same search, report only bids not seen in the state file, then update the state.
 // The state is written only after everything that must happen with the new rows (such as a Teams post) succeeded, so a
 // failed delivery is simply reported again on the next run. Bids are keyed per source ("esbd:123", "sam:<id>",
-// "bonfire:<portal>:<id>"); `sources` lists the sources that have been checked successfully at least once, so a source
-// added later (or one that was down on the first run) gets its own first check.
+// "bonfire:<portal>:<id>"); `sources` lists the sources, and each Bonfire portal ("bonfire:<portal>"), that have been
+// checked successfully at least once, so a source or portal added later (or one that was down or rate limited on the
+// first run) gets its own first check.
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
@@ -51,28 +52,44 @@ export async function saveState(path, state) {
   }
 }
 
+/** The unit that gets its own first check: the source, or for Bonfire the portal. */
+export const unitOf = (r) => (r.source === "bonfire" ? `bonfire:${String(r.key).split(":")[1] || ""}` : r.source);
+
 /**
  * Split the current rows into new and already-seen, and build the next state. Pure.
- * `checked` = sources that answered this run. `mark` (default: all new rows) is what gets recorded as seen; new rows not
- * in `mark` are reported again next run.
+ * `checked` = sources and Bonfire portals ("bonfire:<portal>") that answered this run. `mark` (default: all new rows) is
+ * what gets recorded as seen; new rows not in `mark` are reported again next run.
+ * New rows from a source or portal that has never answered before are not "new": they come back as `firstRows` (the
+ * whole open list of that unit, listed once) and are recorded as seen. On the very first run (`baseline`) every row is
+ * in `fresh`.
  */
 export function diff({ prev, rows, today, mark, checked = [] }) {
   const baseline = !prev;
   const seen = prev ? prev.seen : {};
   const known = new Set(prev && Array.isArray(prev.sources) ? prev.sources : []);
-  const fresh = rows.filter((r) => !seen[r.key]);
-  const firstFor = baseline ? [] : checked.filter((s) => !known.has(s));
+  // A state file from before portals were tracked knows "bonfire" but no portal: count the portals that answer as known.
+  if (known.has("bonfire") && ![...known].some((k) => k.startsWith("bonfire:"))) for (const c of checked) if (c.startsWith("bonfire:")) known.add(c);
+  const unknown = checked.filter((s) => !known.has(s));
+  // "bonfire" first check already covers all its portals; list the portals only when the source itself is not new.
+  const firstFor = baseline ? [] : unknown.filter((s) => !(s.startsWith("bonfire:") && unknown.includes("bonfire")));
+  const firstUnits = new Set(baseline ? [] : unknown);
+  const isNew = rows.filter((r) => !seen[r.key]);
+  const firstRows = isNew.filter((r) => firstUnits.has(unitOf(r)));
+  const fresh = isNew.filter((r) => !firstUnits.has(unitOf(r)));
   const next = {};
   const current = new Set(rows.map((r) => r.key));
   const cutoff = new Date(Date.parse(today) - KEEP_DAYS * 86400000).toISOString().slice(0, 10);
   for (const [k, v] of Object.entries(seen)) {
-    if (current.has(k) || !v.due || v.due >= cutoff) next[k] = v;
+    if (current.has(k)) { next[k] = v; continue; }
+    // gone from the results: keep until KEEP_DAYS after the due date (or, with no due date, after it was first seen)
+    if (v.due ? v.due >= cutoff : (v.first_seen || "") >= cutoff) next[k] = v;
   }
-  for (const r of mark || fresh) next[r.key] = { source: r.source, id: r.id, title: r.title.slice(0, 120), due: r.due, first_seen: today };
+  for (const r of [...(mark || fresh), ...firstRows]) next[r.key] = { source: r.source, id: r.id, title: r.title.slice(0, 120), due: r.due, first_seen: today };
   return {
     baseline,
     firstFor,
     fresh,
+    firstRows,
     state: { version: STATE_VERSION, updated: today, sources: [...new Set([...known, ...checked])].sort(), seen: next },
   };
 }

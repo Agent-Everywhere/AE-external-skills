@@ -42,8 +42,63 @@ test("a source added later gets its own first check, without disturbing the othe
   const first = diff({ prev: null, rows: rows(), today: "2026-12-02", checked: ["esbd"] });
   const d = diff({ prev: first.state, rows: [...rows(), sam("A"), sam("B")], today: "2026-12-03", checked: ["esbd", "sam"] });
   assert.deepEqual(d.firstFor, ["sam"]);
-  assert.deepEqual(d.fresh.map((r) => r.id), ["A", "B"]);
+  assert.deepEqual(d.fresh, [], "the first list of a new source is not reported as new");
+  assert.deepEqual(d.firstRows.map((r) => r.id), ["A", "B"]);
+  assert.ok(d.state.seen["sam:A"] && d.state.seen["sam:B"], "but it is remembered");
   assert.deepEqual(d.state.sources, ["esbd", "sam"]);
+});
+
+const bf = (org, id, due = "2026-12-20") => makeBid({ source: "bonfire", key: `bonfire:${org}:${id}`, id, title: `Bonfire ${org} ${id}`, due });
+
+test("a Bonfire portal that never answered gets its own first check, while the others report only new bids", () => {
+  const first = diff({ prev: null, rows: [bf("dart", "1")], today: "2026-12-02", checked: ["bonfire", "bonfire:dart"] });
+  assert.deepEqual(first.state.sources, ["bonfire", "bonfire:dart"]);
+  // next run: dart has one new bid; ridemetro answers for the first time with its whole list
+  const d = diff({ prev: first.state, rows: [bf("dart", "1"), bf("dart", "2"), bf("ridemetro", "10"), bf("ridemetro", "11")], today: "2026-12-03", checked: ["bonfire", "bonfire:dart", "bonfire:ridemetro"] });
+  assert.deepEqual(d.firstFor, ["bonfire:ridemetro"]);
+  assert.deepEqual(d.fresh.map((r) => r.id), ["2"]);
+  assert.deepEqual(d.firstRows.map((r) => r.id), ["10", "11"]);
+  assert.deepEqual(d.state.sources, ["bonfire", "bonfire:dart", "bonfire:ridemetro"]);
+  assert.ok(d.state.seen["bonfire:ridemetro:10"]);
+  // and the run after that, ridemetro is an ordinary portal
+  const e = diff({ prev: d.state, rows: [bf("dart", "1"), bf("dart", "2"), bf("ridemetro", "10"), bf("ridemetro", "11"), bf("ridemetro", "12")], today: "2026-12-04", checked: ["bonfire", "bonfire:dart", "bonfire:ridemetro"] });
+  assert.deepEqual(e.firstFor, []);
+  assert.deepEqual(e.fresh.map((r) => r.id), ["12"]);
+});
+
+test("a portal skipped on the first run (rate limited) is a first check when it finally answers", () => {
+  const first = diff({ prev: null, rows: [bf("dart", "1")], today: "2026-12-02", checked: ["bonfire", "bonfire:dart"] });
+  assert.ok(!first.state.sources.includes("bonfire:ridemetro"));
+  const d = diff({ prev: first.state, rows: [bf("dart", "1"), bf("ridemetro", "10")], today: "2026-12-03", checked: ["bonfire", "bonfire:dart", "bonfire:ridemetro"] });
+  assert.deepEqual(d.firstFor, ["bonfire:ridemetro"]);
+  assert.equal(d.fresh.length, 0);
+});
+
+test("a state file from before portals were tracked does not turn every portal into a first check", () => {
+  const old = { version: STATE_VERSION, updated: "2026-12-01", sources: ["bonfire"], seen: { "bonfire:dart:1": { source: "bonfire", id: "1", title: "t", due: "2026-12-20", first_seen: "2026-12-01" } } };
+  const d = diff({ prev: old, rows: [bf("dart", "1"), bf("dart", "2")], today: "2026-12-03", checked: ["bonfire", "bonfire:dart"] });
+  assert.deepEqual(d.firstFor, []);
+  assert.deepEqual(d.fresh.map((r) => r.id), ["2"]);
+  assert.ok(d.state.sources.includes("bonfire:dart"));
+});
+
+test("a new Bonfire source lists itself once in firstFor, not once per portal", () => {
+  const first = diff({ prev: null, rows: [], today: "2026-12-02", checked: ["esbd"] });
+  const d = diff({ prev: first.state, rows: [bf("dart", "1"), bf("ridemetro", "2")], today: "2026-12-03", checked: ["esbd", "bonfire", "bonfire:dart", "bonfire:ridemetro"] });
+  assert.deepEqual(d.firstFor, ["bonfire"]);
+  assert.equal(d.fresh.length, 0);
+  assert.equal(d.firstRows.length, 2);
+});
+
+test("seen bids with no due date are forgotten 120 days after they were first seen, once gone from the results", () => {
+  const nodue = (id) => makeBid({ source: "esbd", key: `esbd:${id}`, id, title: `No due ${id}`, due: "" });
+  const first = diff({ prev: null, rows: [nodue("1")], today: "2026-12-02", checked: ["esbd"] });
+  const soon = diff({ prev: first.state, rows: [], today: "2027-03-01", checked: ["esbd"] }); // 89 days
+  assert.ok(soon.state.seen["esbd:1"], "still remembered");
+  const later = diff({ prev: first.state, rows: [], today: "2027-04-15", checked: ["esbd"] }); // 134 days
+  assert.equal(later.state.seen["esbd:1"], undefined, "forgotten");
+  const stillListed = diff({ prev: first.state, rows: [nodue("1")], today: "2027-04-15", checked: ["esbd"] });
+  assert.ok(stillListed.state.seen["esbd:1"], "kept while the bid is still in the results");
 });
 
 test("a source that did not answer keeps its remembered bids, so they are not reported again when it comes back", () => {
