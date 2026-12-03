@@ -9,7 +9,7 @@ const ride = fixture("bonfire-ridemetro.json");
 const mk = (f) => { const c = fakeClock(); return { c, http: createHttp({ fetchImpl: f, sleep: c.sleep, now: c.now, minIntervalMs: 6000, maxRetries: 0, label: "Bonfire" }) }; };
 
 test("the default portals are the Texas list from the brief", () => {
-  assert.deepEqual(DEFAULT_ORGS, ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty"]);
+  assert.deepEqual(DEFAULT_ORGS, ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty", "dallasisd", "garlandisd", "mesquiteisd", "galvestoncountytx", "fortbendcountytx", "txdot"]);
 });
 
 test("a project becomes a bid with the portal's agency name, reference number, close date and link", () => {

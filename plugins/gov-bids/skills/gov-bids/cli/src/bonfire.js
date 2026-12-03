@@ -10,7 +10,7 @@ import { HttpError } from "./http.js";
 
 export const MIN_INTERVAL_MS = 6000;
 export const BACKOFF_429_MS = 30000;
-export const DEFAULT_ORGS = ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty"];
+export const DEFAULT_ORGS = ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty", "dallasisd", "garlandisd", "mesquiteisd", "galvestoncountytx", "fortbendcountytx", "txdot"];
 
 // Readable names for the default portals; any other portal is shown by its portal name.
 const ORG_NAMES = {
@@ -21,6 +21,12 @@ const ORG_NAMES = {
   fortworthtexas: "City of Fort Worth",
   arlingtontx: "City of Arlington",
   dentoncounty: "Denton County",
+  dallasisd: "Dallas ISD",
+  garlandisd: "Garland ISD",
+  mesquiteisd: "Mesquite ISD",
+  galvestoncountytx: "Galveston County",
+  fortbendcountytx: "Fort Bend County",
+  txdot: "TxDOT",
 };
 
 export class BonfireError extends SourceError {}

@@ -74,7 +74,7 @@ test("loadProfile reads a file, or a bundled profile by bare name; bad files are
 test("the shipped heavy-truck-repair profile: real titles land in the right tier", async () => {
   const prof = await loadProfile(here);
   const tier = (t) => classify(t, prof).tier;
-  for (const t of ["Heavy Duty Truck Repair", "Semi-Tractor Bus Maintenance", "Fleet Maintenance and Repair Services", "Allison Transmission Service RFP", "Vehicle & Generator Preventive Maintenance (truck fleet)", "Maintenance and Repair, Heavy Trucks"]) {
+  for (const t of ["Heavy Duty Truck Repair", "Semi-Tractor Bus Maintenance", "Fleet Maintenance and Repair Services", "Allison Transmission Service RFP", "Vehicle & Generator Preventive Maintenance (truck fleet)", "Maintenance and Repair, Heavy Trucks", "LRE Department, Warehouse and Transportation- Commercial White Fleet Repairs, Equipment, OEM Parts and Services for Food and Child Nutrition Services"]) {
     assert.equal(tier(t), "core", t);
   }
   for (const t of ["Towing and Wrecker Services", "Tire Service for Fleet Vehicles", "Heavy Equipment Repair, Maintenance and Parts", "Emergency Generator Preventive Maintenance and Inspection", "Hydraulic repair of dump bodies"]) {

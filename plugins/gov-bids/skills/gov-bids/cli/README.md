@@ -84,6 +84,11 @@ least 6 seconds apart, with no retries. A `429`, an HTML challenge page or any e
 `429` it waits 30 s before the next portal, and a second `429` in a row skips the remaining portals. If every portal fails, the
 source is reported as failed. Portal names must be lowercase letters, digits and hyphens (they become part of a host name).
 
+Default portals (13): harriscountytx, ridemetro, dallascityhall, dart, fortworthtexas, arlingtontx, dentoncounty, dallasisd, garlandisd,
+mesquiteisd, galvestoncountytx, fortbendcountytx, txdot. At one call per 6 seconds a full default run spends about 78 seconds on Bonfire
+alone (about 72 s of waiting between calls plus the replies). Add others with `--bonfire-orgs`; a portal that does not exist
+fails to resolve and is skipped with a warning.
+
 ## Time zone and waiting limits
 
 Due dates are local dates, so "today" (past-due filter, closing in 7 days, Teams ordering) is the date in `--tz` (default

@@ -26,8 +26,9 @@ searches three of them for the user's keywords in one command:
   kept bid shows its place of performance and the buyer's name, email and phone.
 - **esbd** - the Texas ESBD: Texas state agencies plus many cities, counties, school districts and colleges that post
   there.
-- **bonfire** - cities, counties and transit agencies that run a Bonfire portal (by default Harris County, METRO
-  Houston, City of Dallas, DART, City of Fort Worth, City of Arlington and Denton County).
+- **bonfire** - cities, counties, school districts and transit agencies that run a Bonfire portal (by default Harris
+  County, METRO Houston, City of Dallas, DART, City of Fort Worth, City of Arlington, Denton County, Dallas ISD, Garland
+  ISD, Mesquite ISD, Galveston County, Fort Bend County and TxDOT).
 
 It lists what is open (source, agency, title, solicitation number, posted date, due date, link, place of performance
 and buyer contact when the source gives them) and, run again each day, reports only what is new since the last check,
@@ -213,8 +214,8 @@ Set up a scheduled task in the user's Claude that runs the `watch` command every
   `node <skill-dir>/cli/dist/gov-bids.mjs watch --keywords "..." --state ~/.gov-bids/state.json`.
 
 Write the user's real keywords and state path into the task so it does not need to ask again. The boards are updated
-through the day, so once each morning is plenty. A run takes about a minute because the Bonfire portals are checked
-one every 6 seconds.
+through the day, so once each morning is plenty. A run takes a minute and a half or so because the 13 default Bonfire
+portals are checked one every 6 seconds.
 
 ## What it does not cover
 
