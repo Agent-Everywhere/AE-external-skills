@@ -1,7 +1,7 @@
 {
   "name": "gov-bids",
-  "version": "0.1.0",
-  "description": "Read-only CLI that checks public government bid boards (federal SAM.gov, Texas ESBD, Bonfire city/county/transit portals) for new bids matching your keywords. Zero dependencies.",
+  "version": "0.2.0",
+  "description": "Read-only CLI that checks public government bid boards (federal SAM.gov, Texas ESBD, Bonfire city/county/transit portals, BeaconBid via a browser-saved file) for new bids matching your keywords. Zero dependencies.",
   "type": "module",
   "private": true,
   "bin": { "gov-bids": "./bin/gov-bids.js" },

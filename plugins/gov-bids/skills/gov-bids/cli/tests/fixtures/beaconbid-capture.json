@@ -1,0 +1,11 @@
+{
+  "source": "beaconbid",
+  "fetched_at": "2026-12-02T14:30:00.000Z",
+  "total_open": 182,
+  "rows": [
+    { "id": "5001", "refnum": "ITB-2026-0034", "title": "Tire Repair Services for the Fleet Management Department (FMD)", "agency": "City of Houston", "agency_tag": "city-of-houston", "due_utc": "2026-12-10T16:00:00.000Z", "due_zone": "America/Chicago", "type": "ITB", "url": "https://www.beaconbid.com/solicitations/city-of-houston/5001" },
+    { "id": "5002", "refnum": "RFP-2026-0101", "title": "Sale of Surplus City Land on Main Street", "agency": "City of Houston", "agency_tag": "city-of-houston", "due_utc": "2026-12-15T18:00:00.000Z", "due_zone": "America/Chicago", "type": "RFP", "url": "https://www.beaconbid.com/solicitations/city-of-houston/5002" },
+    { "id": "5003", "refnum": "ITB-2026-0001", "title": "Heavy Duty Truck Repair and Maintenance", "agency": "City of Port Arthur", "agency_tag": "city-of-port-arthur", "due_utc": "2026-11-20T16:00:00.000Z", "due_zone": "America/Chicago", "type": "ITB", "url": "https://www.beaconbid.com/solicitations/city-of-port-arthur/5003" },
+    { "id": "5004", "refnum": "RFQ-2026-0077", "title": "Mobile Truck Repair Services", "agency": "Dallas ISD", "agency_tag": "dallas-isd", "due_utc": null, "due_zone": null, "type": "RFQ", "url": "https://www.beaconbid.com/solicitations/dallas-isd/5004" }
+  ]
+}

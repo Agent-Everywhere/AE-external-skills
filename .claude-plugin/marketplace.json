@@ -249,7 +249,7 @@
     {
       "name": "gov-bids",
       "source": "./plugins/gov-bids",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "CLI + skill: a daily alert for new government bids that match your keywords, across federal (SAM.gov), Texas state and local agencies (ESBD), and city, county and transit portals on Bonfire. Optionally posted to Microsoft Teams. Read-only, public data. Unofficial; needs Node 20+.",
       "strict": false,
       "skills": [

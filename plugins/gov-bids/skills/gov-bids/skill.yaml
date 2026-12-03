@@ -1,6 +1,7 @@
 # Per-skill manifest. Keep in step with .claude-plugin/marketplace.json (checked by tests).
 name: gov-bids
-version: 0.1.0
+version: 0.2.0
 category: sales
-# No browser runtime: the CLI calls the public bid-board data services directly.
+# No browser runtime: the CLI calls the public bid-board data services directly. BeaconBid is the exception: the agent runs
+# browser/beaconbid.js in its own built-in browser and the CLI reads the saved file (--beaconbid-file).
 runtimes: []

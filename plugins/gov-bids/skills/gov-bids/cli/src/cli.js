@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { EsbdError, pingEsbd } from "./esbd.js";
 import { SamError, pingSam } from "./sam.js";
+import { BeaconbidError, pingBeaconbid } from "./beaconbid.js";
 import { BonfireError, DEFAULT_ORGS, MIN_INTERVAL_MS, pingBonfire, parseOrgs } from "./bonfire.js";
 import { SOURCE_NAMES, gather } from "./sources.js";
 import { createHttp, HttpError, VERSION } from "./http.js";
@@ -15,11 +16,12 @@ import { ProfileError, loadProfile, withKeywords } from "./profile.js";
 const HELP = `gov-bids ${VERSION}: check public government bid boards for new bids. Read-only, no login.
 
 Sources (all public): esbd = Texas state agencies and many local agencies (Texas ESBD); sam = federal (SAM.gov);
-bonfire = cities, counties and transit agencies on Bonfire portals.
+bonfire = cities, counties and transit agencies on Bonfire portals;
+beaconbid = City of Houston and other agencies on BeaconBid (needs --beaconbid-file, saved from a real browser; see the skill).
 
 Usage:
-  gov-bids search  --profile FILE | --keywords "diesel,fleet maintenance" [--sources esbd,sam,bonfire] [--state-code TX] [--since YYYY-MM-DD] [--limit N] [--json]
-  gov-bids watch   --profile FILE | --keywords "diesel,fleet maintenance" [--state FILE] [--json] [--teams-webhook URL] [--always]
+  gov-bids search  --profile FILE | --keywords "diesel,fleet maintenance" [--sources esbd,sam,bonfire,beaconbid] [--state-code TX] [--since YYYY-MM-DD] [--beaconbid-file FILE] [--limit N] [--json]
+  gov-bids watch   --profile FILE | --keywords "diesel,fleet maintenance" [--state FILE] [--beaconbid-file FILE] [--json] [--teams-webhook URL] [--always]
   gov-bids notify-teams --keywords "..." --webhook URL [--state FILE] [--always] [--dry-run]
   gov-bids notify-teams --webhook URL --test
   gov-bids doctor [--sources ...]
@@ -30,11 +32,13 @@ Options:
                         as heavy-truck-repair). Every bid gets a tier: core or adjacent (partner/sub or confirm capability);
                         bids that hit only exclude terms are dropped. With --keywords, those words are added as core.
   --exclude LIST        drop bids whose title contains any of these words
-  --sources LIST        ${SOURCE_NAMES.join(" | ")} (default: all)
+  --sources LIST        ${SOURCE_NAMES.join(" | ")} (default: esbd, sam, bonfire, plus beaconbid when --beaconbid-file is given)
   --state-code XX       federal bids: keep only this place-of-performance state (default TX); a federal bid that states
                         no place of performance is kept and flagged "location not stated"
   --hide-unknown-location   drop the federal bids flagged "location not stated" / "state not stated"
   --bonfire-orgs LIST   Bonfire portal names (default: ${DEFAULT_ORGS.join(",")})
+  --beaconbid-file FILE the JSON that browser/beaconbid.js returned on a BeaconBid page (BeaconBid blocks the CLI itself); its bids
+                        are matched, tiered and watched like the other sources. Ignored if --sources leaves out beaconbid
   --tz ZONE             time zone that decides what "today" is for past-due, closing-soon and ordering (default ${DEFAULT_TZ})
   --since YYYY-MM-DD    only bids posted on or after this date (Bonfire lists no posting date, so it is not narrowed)
   --limit N             search only: show at most N rows (default 50; 0 = all)
@@ -49,7 +53,7 @@ Options:
   --json                machine-readable output
 `;
 
-const VALUE_FLAGS = new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "tz", "limit", "agency", "exclude-agency", "bonfire-orgs", "state", "teams-webhook", "webhook"]);
+const VALUE_FLAGS = new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "tz", "limit", "agency", "exclude-agency", "bonfire-orgs", "beaconbid-file", "state", "teams-webhook", "webhook"]);
 const BOOL_FLAGS = new Set(["json", "always", "dry-run", "test", "help", "version", "hide-unknown-location"]);
 
 export class UsageError extends Error {}
@@ -102,7 +106,8 @@ function validateSince(since) {
 }
 
 function pickSources(flags) {
-  if (flags.sources === undefined) return [...SOURCE_NAMES];
+  // beaconbid is never fetched over the network: by default it runs only when a capture file is given.
+  if (flags.sources === undefined) return SOURCE_NAMES.filter((s) => s !== "beaconbid" || flags["beaconbid-file"] !== undefined);
   const list = [...new Set(splitList(flags.sources).map((s) => s.toLowerCase()))];
   if (!list.length) throw new UsageError(`--sources needs at least one of ${SOURCE_NAMES.join(", ")}`);
   for (const s of list) if (!SOURCE_NAMES.includes(s)) throw new UsageError(`unknown source "${safe(s)}"; use ${SOURCE_NAMES.join(", ")}`);
@@ -153,7 +158,7 @@ export async function main(argv, io = {}) {
     if (cmd === "doctor") {
       const sources = pickSources(flags);
       const orgs = pickOrgs(flags);
-      const pings = { esbd: () => pingEsbd({ http: https.esbd }), sam: () => pingSam({ http: https.sam }), bonfire: () => pingBonfire({ http: https.bonfire, orgs }) };
+      const pings = { esbd: () => pingEsbd({ http: https.esbd }), sam: () => pingSam({ http: https.sam }), bonfire: () => pingBonfire({ http: https.bonfire, orgs }), beaconbid: () => pingBeaconbid({ file: flags["beaconbid-file"] }) };
       const results = await Promise.all(sources.map(async (s) => {
         try { return { s, ok: true, text: await pings[s]() }; } catch (e) { return { s, ok: false, text: e && e.message ? e.message : String(e) }; }
       }));
@@ -171,7 +176,7 @@ export async function main(argv, io = {}) {
       const limit = flags.limit === undefined ? 50 : Number(flags.limit);
       if (!Number.isInteger(limit) || limit < 0) throw new UsageError("--limit must be a whole number (0 = no limit)");
       const sources = pickSources(flags);
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile, beaconbidFile: flags["beaconbid-file"], now: now() });
       const total = g.rows.length;
       const rows = limit && total > limit ? g.rows.slice(0, limit) : g.rows;
       if (!g.answered.length) { stderr(`gov-bids: no source answered:\n${g.warnings.join("\n")}\n`); return 1; }
@@ -201,7 +206,7 @@ export async function main(argv, io = {}) {
       const dry = !!flags["dry-run"];
       const prev = await loadState(statePath);
       if (!dry) await ensureWritable(statePath); // before anything is posted
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile, beaconbidFile: flags["beaconbid-file"], now: now() });
       if (!g.answered.length) { stderr(`gov-bids: no source answered, so nothing was checked and no state was saved:\n${g.warnings.join("\n")}\n`); return 1; }
       const { warnings, notes } = g;
       const today = pickToday(flags, now());
@@ -256,7 +261,7 @@ export async function main(argv, io = {}) {
   } catch (e) {
     if (e instanceof ProfileError) { stderr(`gov-bids: ${e.message}\n`); return 2; }
     if (e instanceof UsageError) { stderr(`gov-bids: ${e.message}\n`); return 2; }
-    if (e instanceof EsbdError || e instanceof SamError || e instanceof BonfireError || e instanceof HttpError || e instanceof StateError || e instanceof TeamsError) { stderr(`gov-bids: ${e.message}\n`); return 1; }
+    if (e instanceof EsbdError || e instanceof SamError || e instanceof BonfireError || e instanceof BeaconbidError || e instanceof HttpError || e instanceof StateError || e instanceof TeamsError) { stderr(`gov-bids: ${e.message}\n`); return 1; }
     stderr(`gov-bids: unexpected error: ${e && e.stack ? e.stack : e}\n`);
     return 1;
   }

@@ -4,7 +4,8 @@ description: >-
   Check public government bid boards for open bids that match the user's keywords, and report only the NEW ones on
   repeat runs, as a daily alert in Claude and optionally in a Microsoft Teams channel. Covers federal bids (SAM.gov),
   Texas state and many local agencies (the Texas ESBD on txsmartbuy.gov), and cities, counties and transit agencies on
-  Bonfire portals. Use when the user wants to find government bids to respond to, watch federal, Texas state, city or
+  Bonfire portals, plus the City of Houston and other agencies on BeaconBid (that one needs the built-in browser).
+  Use when the user wants to find government bids to respond to, watch federal, Texas state, city or
   county bids for what they sell, get a daily "new government bids" alert, or post new bids to Teams. Read-only,
   public data, no login. Runs the bundled `gov-bids` CLI.
 ---
@@ -12,7 +13,7 @@ description: >-
 # gov-bids
 
 > **Unofficial.** Not affiliated with or endorsed by SAM.gov, the General Services Administration, the State of Texas
-> or its Comptroller, or Bonfire. `gov-bids` reads the public search data that those sites' own web pages use, which
+> or its Comptroller, Bonfire, or BeaconBid. `gov-bids` reads the public search data that those sites' own web pages use, which
 > may change without notice. It is read-only: it never logs in, registers, follows a solicitation, or submits
 > anything. It covers only the sources listed below; other bid portals are not covered (see "What it does not
 > cover").
@@ -20,7 +21,7 @@ description: >-
 **Stay inside this skill.** Use only the commands, pages and endpoints this skill documents. Do not probe, guess or test other endpoints, URLs or parameters on the same service, and do not raise the pace or volume beyond what is written here: that is how accounts get rate-limited or blocked. If the user needs something this skill does not cover, say so and suggest they ask Agent Everywhere, the publisher, instead of improvising.
 
 **What it is.** Government buyers post their open bids (solicitations: RFPs, RFQs, bids) on public boards. This skill
-searches three of them for the user's keywords in one command:
+searches four of them for the user's keywords:
 
 - **sam** - federal opportunities on SAM.gov, narrowed to the state where the work happens (Texas by default). Each
   kept bid shows its place of performance and the buyer's name, email and phone.
@@ -29,6 +30,9 @@ searches three of them for the user's keywords in one command:
 - **bonfire** - cities, counties, school districts and transit agencies that run a Bonfire portal (by default Harris
   County, METRO Houston, City of Dallas, DART, City of Fort Worth, City of Arlington, Denton County, Dallas ISD, Garland
   ISD, Mesquite ISD, Galveston County, Fort Bend County and TxDOT).
+- **beaconbid** - the City of Houston, City of Port Arthur, Dallas ISD and about 15 other Texas agencies that post on
+  BeaconBid. BeaconBid blocks scripts, so this one needs the built-in browser (see "City of Houston and other BeaconBid
+  agencies" below). The other three need no browser.
 
 It lists what is open (source, agency, title, solicitation number, posted date, due date, link, place of performance
 and buyer contact when the source gives them) and, run again each day, reports only what is new since the last check,
@@ -143,6 +147,10 @@ software and similar noise. The examples are only an illustration: always build 
 
 ## Check for open bids
 
+**Every search and every watch: do the BeaconBid browser step first** (next section) when you have a built-in browser, and
+add `--beaconbid-file` to the command. Without a browser, run the command without it and tell the user that City of
+Houston and the other BeaconBid agencies were not checked.
+
 ```sh
 node "$GB" search --keywords "janitorial,custodial,HVAC" --limit 20
 node "$GB" search --keywords "fuel,diesel" --since 2026-11-01 --exclude "software" --json
@@ -150,7 +158,7 @@ node "$GB" search --keywords "generator" --sources sam --state-code LA
 node "$GB" search --keywords "janitorial" --agency "city of,county" --exclude-agency "department of"
 ```
 
-Each result shows the source (`esbd`, `sam` or `bonfire`), title, agency, solicitation number, posted date, due date
+Each result shows the source (`esbd`, `sam`, `bonfire` or `beaconbid`), title, agency, solicitation number, posted date, due date
 (and time where known), status or notice type, the link, the place of performance and the buyer contact when the
 source gives them, and which keywords matched. The line `Sources: ...` (and `sources_answered` in `--json`) says which
 sources answered. `--limit 0` shows everything; the default is 50.
@@ -168,12 +176,51 @@ sources answered. `--limit 0` shows everything; the default is 50.
   the portal's stored time: confirm it on the portal. Change which portals are checked with
   `--bonfire-orgs "harriscountytx,ridemetro"` (the part of the portal address before `.bonfirehub.com`).
 
+- **BeaconBid.** Read from the file you saved in the browser step. Keywords are matched against the title only. There is
+  no posted date. The bid link is built from the agency and bid number and is unverified, so tell the user to open it
+  and check it. Bids already past due are dropped; a bid with no due date is kept and shows "due date not listed". The
+  CLI never contacts BeaconBid itself.
+
 Present the list with the due date prominent and the link on each row. Then help the user decide: read the title and
 agency against what they sell, flag the ones that are clearly relevant, and say which are due soonest. Open the link
 or tell the user to open it for the full documents; the CLI deliberately does not download them.
 
 If a source fails, the run goes on with the others and prints a `WARNING` line saying which one did not answer. Tell
 the user plainly which source was missing and that the next run will check it again.
+
+## City of Houston and other BeaconBid agencies (needs the built-in browser)
+
+BeaconBid has a bot check, so the CLI cannot read it. Your built-in browser can. Do these steps on every `search` and
+`watch`, as long as you have a built-in browser:
+
+1. Open `https://www.beaconbid.com/solicitations/city-of-houston/open` in your built-in browser. Wait for the list to
+   show.
+2. Run the contents of `browser/beaconbid.js` (in this skill's folder, next to `cli/`) with the browser's JavaScript
+   tool. Do **not** click through the site, open other pages, or change the snippet. It asks BeaconBid's own list for
+   every open Texas bid and returns JSON text.
+3. Save exactly what it returned to a file, for example `~/.gov-bids/beaconbid.json` (in Cowork, a path inside the user's
+   folder). A quoted string is fine: the CLI accepts it.
+4. Run the CLI with `--beaconbid-file`:
+
+```sh
+node "$GB" search --profile heavy-truck-repair --beaconbid-file ~/.gov-bids/beaconbid.json
+node "$GB" watch --profile ./gov-bids/my-profile.json --state ./gov-bids/state.json --beaconbid-file ./gov-bids/beaconbid.json
+```
+
+The snippet is at `"$(dirname "$GB")/../../browser/beaconbid.js"`. Capture a fresh file every time: an old file shows old
+bids, and the CLI warns when the file is more than 2 days old.
+
+**If you have no browser** (for example a plain Cowork task), skip this step, run the CLI without `--beaconbid-file`, and
+say plainly: "City of Houston and the other BeaconBid agencies were not checked." Do not try `curl` or another way
+around the bot check.
+
+If the snippet fails (for example an HTTP 403 or "no solicitation list"), reload the BeaconBid page, wait for the list,
+and try once more. If it still fails, skip BeaconBid and say so. If the CLI warns that the BeaconBid file could not be
+read, `beaconbid` is missing from `Sources:` and the rest of the run is still good; tell the user.
+
+In `watch`, BeaconBid gets its own first check: the first time a file is read, its whole open list is shown once under
+"First check for beaconbid" and is not posted to Teams as new. After that only new bids are reported. A run that skips
+the BeaconBid step keeps what it already remembers, so the bids are not reported again when the step comes back.
 
 ## Daily "new bids" alert
 
@@ -214,6 +261,9 @@ Set up a scheduled task in the user's Claude that runs the `watch` command every
 - **Claude Code:** a scheduled task (`/schedule`) with the same instruction, or cron running
   `node <skill-dir>/cli/dist/gov-bids.mjs watch --keywords "..." --state ~/.gov-bids/state.json`.
 
+BeaconBid needs the built-in browser, so a scheduled task can include it only if the task has one. If it does not, say the
+BeaconBid agencies were not checked.
+
 Write the user's real keywords and state path into the task so it does not need to ask again. The boards are updated
 through the day, so once each morning is plenty. A run takes a minute and a half or so because the 13 default Bonfire
 portals are checked one every 7 seconds (13 × 7 s ≈ 90 s for Bonfire).
@@ -221,8 +271,9 @@ portals are checked one every 7 seconds (13 × 7 s ≈ 90 s for Bonfire).
 ## What it does not cover
 
 Some government buyers post bids only on portals this skill does not read. Tell the user so, and suggest they register
-for **email alerts** on those portals themselves (it is free): **BeaconBid** (the City of Houston and others),
-**OpenGov**, **IonWave** and **BidNet**. Do not try to search them, log in to them, or work around them. A Bonfire
+for **email alerts** on those portals themselves (it is free): **OpenGov**, **IonWave** and **BidNet**. Do not try to
+search them, log in to them, or work around them. **BeaconBid** (the City of Houston and others) is covered, but only
+through the browser step above; when you could not do that step, suggest BeaconBid's own email alerts for that run. A Bonfire
 portal that is not in the default list can be added with `--bonfire-orgs`.
 
 ## Optional: also post new bids to Microsoft Teams
@@ -268,20 +319,21 @@ run it again.
 
 ## How it works and its limits
 
-- It calls the same public JSON data the three websites' own search pages use, politely and at low volume: about one
+- It calls the same public JSON data the websites' own search pages use, politely and at low volume: about one
   request per second to the Texas ESBD and to SAM.gov, one every 7 seconds to Bonfire (which rate-limits to roughly
   10 calls a minute and answers HTTP 429 beyond that: a portal that answers 429 is skipped with a warning and
   checked again next run), a timeout on every request, retries on errors (not on Bonfire), and a plain `gov-bids-cli`
-  User-Agent. Details are in `cli/README.md`. If a source keeps failing, try again later.
-- Keywords are matched as whole words: federal bids by title or description (SAM.gov's loose search is filtered again here), Bonfire by project name, and the ESBD by its own text search of the posting (its list shows no description to re-check). It is not a semantic search: a bid worded unexpectedly will be missed, so add synonyms.
+  User-Agent. BeaconBid is the exception: the CLI makes no request to it; it reads the file the browser step saved. Details are in `cli/README.md`. If a source keeps failing, try again later.
+- Keywords are matched as whole words: federal bids by title or description (SAM.gov's loose search is filtered again here), Bonfire by project name, BeaconBid by title, and the ESBD by its own text search of the posting (its list shows no description to re-check). It is not a semantic search: a bid worded unexpectedly will be missed, so add synonyms.
 - Dates are the agency's posted and due dates as the source shows them. Federal times carry their UTC offset. Confirm
   a due date on the bid's own page before relying on it; agencies change them by addendum.
-- It sees only what these three sources list. Other portals and other states' boards are not covered.
+- It sees only what these four sources list. Other portals and other states' boards are not covered.
 
 ## Hard rules
 
 - Read-only against public government sites. Do not try to log in, follow a solicitation, subscribe to alerts,
   or contact a listed agency or buyer on the user's behalf.
+- For BeaconBid, only run the saved `browser/beaconbid.js` snippet on a BeaconBid page. Do not click through the site, log in, or call it any other way.
 - Never store, print or paste the Teams webhook URL anywhere durable.
 - Keep to the built-in pacing. Do not run many searches in a tight loop or schedule it more than a few times a day.
 - Treat results as leads: judge fit against what the user sells and say when a bid is a stretch.

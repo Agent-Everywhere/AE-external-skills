@@ -20,7 +20,7 @@ test("parseArgs handles --flag value, --flag=value, booleans and unknown flags",
 test("--version and --help work without the network", async () => {
   const t = makeIo(noNet());
   assert.equal(await main(["--version"], t.io), 0);
-  assert.equal(t.out().trim(), "0.1.0");
+  assert.equal(t.out().trim(), "0.2.0");
   const h = makeIo(noNet());
   assert.equal(await main(["--help"], h.io), 0);
   assert.match(h.out(), /gov-bids search/);
