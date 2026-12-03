@@ -1,0 +1,1417 @@
+{
+ "_embedded": {
+  "results": [
+   {
+    "psc": [
+     {
+      "code": "Z2FF",
+      "id": 12083,
+      "value": "REPAIR OR ALTERATION OF PENAL FACILITIES"
+     },
+     {
+      "code": "Z2 - MAINT, ALTER, REPAIR NONBUILDINGS",
+      "id": null,
+      "value": null
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": {
+      "code": "SBA",
+      "value": "Total Small Business Set-Aside (FAR 19.5)"
+     },
+     "setAside": {
+      "code": "SBA",
+      "value": "Total Small Business Set-Aside (FAR 19.5)"
+     }
+    },
+    "publishDate": "2026-12-01T15:07:47+00:00",
+    "type": {
+     "code": "k",
+     "value": "Combined Synopsis/Solicitation"
+    },
+    "title": "Install Generator- FCI Bastrop",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-01T15:07:47.666+00:00",
+      "content": "<p>Amendment 0002- Time Extension</p>\n\n<p>Amendment 0001- Correct Set Aside error in the Instruction to Offerors</p>\n\n<p><strong>Solicitation </strong></p>\n\n<p>The Federal Bureau of Prisons (FBOP) is issuing solicitation <strong>15BBNF27Q50100001</strong> for the award of a firm-fixed-price construction contract for a project entitled Install Generator at the Federal Correctional Institution (<strong>FCI Bastrop</strong>), located in Bastrop, TX.</p>\n\n<p>FCI Bastrop is a federal correctional facility located at 1341 Highway 95 North, Bastrop, TX, 78602.&nbsp; The project consists of the following:&nbsp;</p>\n\n<p>replace the existing 750 KW Generator, load bank, and 3-way Main Switchgear and install one (1) new 2000 KW Diesel Generator and Switchgear system.</p>\n\n<p></p>\n\n<p>See the Statement of Work/Specifications attachment included with the solicitation posting for the complete requirements of the work.</p>\n\n<p>The performance period for the project will be 420 Calendar Days from issuance of the notice to proceed.</p>\n\n<p>The NAICS code for this requirement is 238210 with a corresponding small business size standard of $19 million.</p>\n\n<p>The solicitation will be distributed solely through the Contract Opportunity website at https://www.sam.gov. Hard copies of the solicitation will not be made available. The website provides download instructions.</p>\n\n<p>The &quot;Sensitive /Secure package Upload&quot; option will be selected for this procurement. All secure/locked documen"
+     }
+    ],
+    "responseDate": "2026-12-10T19:00:00+00:00",
+    "cleanSolicitationNumber": "15BBNF27Q50100001",
+    "archiveDate": "2026-12-25T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100011955",
+      "code": "1500",
+      "address": {
+       "zip": null,
+       "country": "US",
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 1,
+      "name": "JUSTICE, DEPARTMENT OF",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "100015299",
+      "code": "1540",
+      "address": {
+       "zip": null,
+       "country": "US",
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 2,
+      "name": "FEDERAL PRISON SYSTEM / BUREAU OF PRISONS",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100184969",
+      "code": "15BFA0",
+      "address": {
+       "zip": "75051",
+       "country": "USA",
+       "city": "GRAND PRAIRIE",
+       "streetAddress": "USAF RES CMPLX 346 MARINE FORCES DR",
+       "streetAddress2": null,
+       "state": "TX"
+      },
+      "level": 3,
+      "name": "FAO",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "originalPublishDate": "2026-10-23T18:19:07+00:00",
+    "responseDateActual": "2026-12-10T11:00:00-08:00",
+    "modifications": {
+     "count": 3
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "",
+      "fullName": "Buyer Name 1",
+      "fax": "",
+      "type": "primary",
+      "title": null,
+      "email": "buyer1@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-01T15:10:20+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "78602",
+      "country": "USA",
+      "city": "5864",
+      "streetAddress": null,
+      "streetAddress2": null,
+      "state": "TX"
+     }
+    ],
+    "solicitationNumber": "15BBNF27Q50100001",
+    "_samdotgovType": "opportunity",
+    "parentNoticeId": "4050e6eff13e474fbafda0642129140e",
+    "originalResponseDate": "2026-12-02T19:00:00+00:00",
+    "responseTimeZone": "America/Los_Angeles",
+    "modifiedDate": "2026-12-01T15:07:47+00:00",
+    "_id": "bc22c7b8a0a2423abde4a07f26b3437a",
+    "naics": [
+     {
+      "code": "238210",
+      "id": 251,
+      "value": "Electrical Contractors"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "M1GC",
+      "id": 10664,
+      "value": "OPERATION OF FUEL STORAGE BUILDINGS"
+     },
+     {
+      "code": "M1 - OPERATE GOVT OWNED BUILDINGS",
+      "id": null,
+      "value": null
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": null,
+     "setAside": {
+      "code": "SDVOSBC",
+      "value": "Service-Disabled Veteran-Owned Small Business (SDVOSB) Set-Aside (FAR 19.14)"
+     }
+    },
+    "publishDate": "2026-10-30T17:45:17+00:00",
+    "type": {
+     "code": "p",
+     "value": "Presolicitation"
+    },
+    "title": "Government-Owned, Contractor-Operated (GOCO) fuel services at Naval Air Station Corpus Christi, TX",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-10-30T17:45:17.427+00:00",
+      "content": "<p><strong>Pre-Solicitation Notice/Synopsis - Naval Air Station (NAS) Corpus Christi, Texas, SPE603-27-R-5X03</strong></p>\n\n<p><strong>Government Owned Contractor Operated (GOCO) Aircraft and Ground Fuel Services, Bulk Fuel Storage and Distribution Services at NAS Corpus Christi, TX.</strong></p>\n\n<p>This is a Pre-solicitation Notice to Sources Sought Notice posted under SPE603-26-R-5X20. This Pre-solicitation notice SPE603-27-R-5X03 is for GOCO services at NAS Corpus Christi, TX.&nbsp; Defense Logistics Agency (DLA) Energy-FESAB will be issuing a Request for Proposal (RFP) for fuel services to include all personnel, equipment, vehicles, tools, materials, supervision, and other items necessary to perform aircraft and ground fuel support services at NAS Corpus Christi, TX. The contractor shall be responsible for a comprehensive range of fuel-related services. This includes the management, operation, maintenance, product quality surveillance, inventory and accounting controls, security, safety, and environmental protection of the assets, properties, and performance duties as identified in the Performance Work Statement (PWS).</p>\n\n<p>The contractor will ensure safe, accurate, and timely handling, quality control, and accountability of all Defense Wide Working Capital Fund (DWWCF)-owned petroleum products under their control. The Contractor will perform required maintenance to ensure facilities, associated systems, vehicles, and equipment remain operational to meet the base miss"
+     }
+    ],
+    "responseDate": "2026-11-20T19:00:00+00:00",
+    "cleanSolicitationNumber": "SPE60327R5X03",
+    "archiveDate": "2026-12-05T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000415",
+      "code": "97AS",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 2,
+      "name": "DEFENSE LOGISTICS AGENCY",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100008468",
+      "code": "DLA ENERGY",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 3,
+      "name": "DLA ENERGY",
+      "type": "MAJOR COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "500000094",
+      "code": "SPE603",
+      "address": {
+       "zip": "22060",
+       "country": "USA",
+       "city": "FORT BELVOIR",
+       "streetAddress": "BULK PETROLEUM SERVICES",
+       "streetAddress2": "8725 JOHN J. KINGMAN ROAD",
+       "state": "VA"
+      },
+      "level": 4,
+      "name": "DLA ENERGY",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "responseDateActual": "2026-11-20T14:00:00-05:00",
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "555-010-0001",
+      "fullName": "Buyer Name 1",
+      "fax": null,
+      "type": "primary",
+      "title": null,
+      "email": "buyer1@example.gov"
+     },
+     {
+      "phone": "555-010-0002",
+      "fullName": "Buyer Name 2",
+      "fax": "",
+      "type": "secondary",
+      "title": null,
+      "email": "buyer2@example.gov"
+     }
+    ],
+    "indexedDate": "2026-10-30T17:50:09+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "78418",
+      "country": "USA",
+      "city": "17000",
+      "streetAddress": null,
+      "streetAddress2": null,
+      "state": "TX"
+     }
+    ],
+    "solicitationNumber": "SPE603-27-R-5X03",
+    "_samdotgovType": "opportunity",
+    "responseTimeZone": "America/New_York",
+    "modifiedDate": "2026-10-30T17:45:17+00:00",
+    "_id": "632d9ba5047749db808fc09091ce4cd2",
+    "naics": [
+     {
+      "code": "493190",
+      "id": 1519,
+      "value": "Other Warehousing and Storage"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "6115",
+      "id": "6779",
+      "value": "GENERATORS AND GENERATOR SETS, ELECTRICAL"
+     },
+     {
+      "code": "61 - ELECTRIC WIRE, POWER DISTRIB EQPT"
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": {
+      "code": "NONE"
+     },
+     "setAside": {
+      "code": "NONE"
+     }
+    },
+    "publishDate": "2026-12-03T05:48:51+00:00",
+    "type": {
+     "code": "o",
+     "value": "Solicitation"
+    },
+    "title": "Replace DSN-HDD Generator for 78th Signal Battalion, Camp Zama, Japan.",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-03T05:22:08.041310",
+      "content": "<p>This Statement of Work (SOW) defines the requirements, scope, responsibilities, and deliverables for the replacement and disposal of the 150kVA emergency power diesel generator located on Camp Zama Japan Building 121.</p>\n\n<p>This is a solicitation for commercial products or commercial services prepared in accordance with the format in FAR 12 as supplemented with additional information included in this notice. The written solicitation, issued as SF1449 (Form), is attached to this notice and constitutes the official solicitation. Quotes are being requested in accordance with the instructions herein and within the attached SF1449. The statements required by FAR 12.202(b)(1) are included in the uploaded documents.</p>\n\n<p>Expecting award date is around 23 Dec 2026 (subject to change).</p>\n\n<p><strong>Description of Services:</strong></p>\n\n<p>The contractor shall provide all necessary labor, management, tools, equipment, transportation, and materials to perform the decommissioning, removal, disposal, and replacement of the existing 150kVA emergency power diesel generator at Building 121, Camp Zama, Japan.</p>\n\n<p>The primary objective is to safely disconnect and dispose of the existing unserviceable generator (Toyo Denki Seizo / TYND-215) and install a brand new 150 kVA / 120 kW diesel generator (208/120 VAC, 50 Hz). &nbsp;</p>\n\n<p>The new system must be fully integrated and compatible with the existing Automatic Transfer Switch (ATS) in Panel P-M/L-M. The project includes ful"
+     }
+    ],
+    "responseDate": "2026-12-09T02:00:00+00:00",
+    "cleanSolicitationNumber": "FA520926Q0077",
+    "archiveDate": "2026-12-24T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {},
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000251",
+      "code": "5700",
+      "address": {},
+      "level": 2,
+      "name": "DEPT OF THE AIR FORCE",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100001254",
+      "code": "PACAF",
+      "address": {},
+      "level": 3,
+      "name": "PACIFIC AIR FORCES",
+      "type": "MAJOR COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100265516",
+      "code": "FA5209",
+      "address": {
+       "zip": "96328-5228",
+       "country": "USA",
+       "streetAddress": "UNIT 5228",
+       "city": "APO",
+       "state": "AP"
+      },
+      "level": 4,
+      "name": "FA5209  374 CONS PK",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "originalPublishDate": "2026-09-09T01:14:02+00:00",
+    "responseDateActual": "2026-12-09T11:00:00+09:00",
+    "modifications": {
+     "count": 9
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "555-010-0001",
+      "fullName": "Buyer Name 1",
+      "type": "primary",
+      "fax": "",
+      "email": "buyer1@example.gov"
+     },
+     {
+      "phone": "555-010-0002",
+      "fullName": "Buyer Name 2",
+      "type": "secondary",
+      "fax": "",
+      "email": "buyer2@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-03T07:09:30+00:00",
+    "placeOfPerformance": [
+     {
+      "country": "JPN",
+      "city": "Zama ",
+      "state": "JP-14"
+     }
+    ],
+    "solicitationNumber": "FA520926Q0077",
+    "_samdotgovType": "opportunity",
+    "parentNoticeId": "a869b0f797bb4c1384a924a43563dd6d",
+    "originalResponseDate": "2026-10-19T05:00:00+00:00",
+    "responseTimeZone": "Asia/Tokyo",
+    "modifiedDate": "2026-12-03T05:48:51+00:00",
+    "_id": "4047d6b7bdc04f8fac1299a71dd0a0fd",
+    "naics": [
+     {
+      "code": "335312",
+      "id": "914",
+      "value": "Motor and Generator Manufacturing"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "2815",
+      "id": 6310,
+      "value": "DIESEL ENGINES AND COMPONENTS"
+     },
+     {
+      "code": "28 - ENGINES AND TURBINES AND COMPONENT",
+      "id": null,
+      "value": null
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": null,
+     "setAside": {
+      "code": "NONE",
+      "value": null
+     }
+    },
+    "publishDate": "2026-12-01T16:31:06+00:00",
+    "type": {
+     "code": "k",
+     "value": "Combined Synopsis/Solicitation"
+    },
+    "title": "RING PISTON",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-01T16:31:06.411+00:00",
+      "content": "<p>This is a combined synopsis/solicitation for commercial items prepared in accordance with the FAR Overhaul Part 12 and as supplemented with additional information included in this notice. This announcement constitutes the only solicitation. Offers are being requested, and a separate written solicitation will not be issued.</p>\n\n<p>Solicitation 70ZU0127QBRO062 is issued as a Request for Quotation (RFQ)</p>\n\n<p>This solicitation incorporates provisions and clauses by reference.&nbsp; Full text of provisions and clauses may be accessed electronically at www.acquisition.gov.</p>\n\n<p><strong><u>This acquisition is Brand Name Mandatory.</u></strong>&nbsp; Brand name part is mandatory to be considered for award.</p>\n\n<p>The U.S. Coast Guard, Surface Forces Logistics Center (SFLC) intends to award a Firm Fixed Price Purchase Order. No down payments or advanced payments will be made to the awarded vendor.</p>\n\n<p>Award will be made on a Best Value Basis as result of this synopsis/solicitation.&nbsp; All responsible sources may submit a quotation, which if timely received, shall be considered by this agency.&nbsp; Best Value will be evaluated by who meets all technical requirements, who meets our required time frame and by price.</p>\n\n<p>All quotes shall be emailed to Amanda Wood via Amanda.M.Wood@uscg.mil and shall be received no later than 07 DEC 2026 at 10:00 am (eastern).&nbsp; All emails quotes shall have 70ZU0127QBRO062 in subject of email.</p>\n\n<p>Item 1)</p>\n\n<p>NSN:&nbsp; 2"
+     }
+    ],
+    "responseDate": "2026-12-07T15:00:00+00:00",
+    "cleanSolicitationNumber": "70ZU0127QBRO062",
+    "archiveDate": "2026-12-22T00:00:00+00:00",
+    "responseDateActual": "2026-12-07T10:00:00-05:00",
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "555-010-0001",
+      "fullName": "Buyer Name 1",
+      "fax": "",
+      "type": "primary",
+      "title": null,
+      "email": "buyer1@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-01T16:35:10+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "21226",
+      "country": "USA",
+      "city": "21350",
+      "streetAddress": null,
+      "streetAddress2": null,
+      "state": "MD"
+     }
+    ],
+    "solicitationNumber": "70ZU0127QBRO062",
+    "_samdotgovType": "opportunity",
+    "responseTimeZone": "America/New_York",
+    "modifiedDate": "2026-12-01T16:31:06+00:00",
+    "_id": "241724caff3c4a9ea6733aaffdd883ed",
+    "naics": [
+     {
+      "code": "333618",
+      "id": 829,
+      "value": "Other Engine Equipment Manufacturing"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "2815",
+      "id": 6310,
+      "value": "DIESEL ENGINES AND COMPONENTS"
+     },
+     {
+      "code": "28 - ENGINES AND TURBINES AND COMPONENT",
+      "id": null,
+      "value": null
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": null,
+     "setAside": null
+    },
+    "publishDate": "2026-12-01T10:02:24+00:00",
+    "type": {
+     "code": "o",
+     "value": "Solicitation"
+    },
+    "title": "CYLINDER HEAD,DIESE",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-01T10:02:24.486+00:00",
+      "content": "INSPECTION AND ACCEPTANCE - SHORT VERSION|8|X||X||||||\rWIDE AREA WORKFLOW PAYMENT INSTRUCTIONS (JAN 2023)|16|INVOICE AND RECEIVING REPORT (COMBO)||TBD|SPRMM1|TBD|TBD|TBD|TBD|||TBD|||||TBD|\rMANDATORY USE OF WORKFLOW PRO (WFP) MOD ASSIST MODULE|1||\rEQUAL OPPORTUNITY FOR WORKERS WITH DISABILITIES (DEV 2026-O0040)(FEB 2026)|4|||||\rTRANSPORTATION OF SUPPLIES BY SEA (OCT 2024)|2|||\rNOTICE OF CYBERSECURITY MATURITY MODEL CERTIFICATION LEVEL REQUIREMENTS (NOV 2025))|1|CMMC Level 1 (Self)|\rSECURITY PROHIBITIONS AND EXCLUSIONS (CLASS DEVIATION 2026-O0025)(FEB 2026)|7||||||||\rSMALL BUSINESS PROGRAM REPRESENTATIONS (DEV 2026-O0037)(FEB 2026)|20|333618|1500 employees|||||||||||||||||||\rALTERNATE A, ANNUAL REPRESENTATIONS AND CERTIFICATIONS (DEVIATION 2026-O0043)(FEB 2026))|13|X|X|X|||X||||||||\rNOTICE OF PRIORITY RATING FOR NATIONAL DEFENSE, EMERGENCY PERPARDENESS, AND ENRGY PROGAM USE (APRIL 2008))|2||X|\r1. All contractual documents (i.e. contracts, purchase orders, task orders,\r Delivery orders, and modifications) related to the instant procurement are\r considered to be \"issued\" by the government when copies are either deposited\r in the mail, transmitted by facsimile, or sent by other electronic commerce\r methods, such as email. The government's acceptance of the contractor's\r proposal constitutes bilateral agreement to \"issue\" contractual documents as\r detailed herein.\r  2.  Drawings or technical data are not available for this item.\r 3. Delivery days_________aro.\r 4. Offer valid for __"
+     }
+    ],
+    "responseDate": "2026-12-31T20:30:00+00:00",
+    "cleanSolicitationNumber": "SPRMM127QKA95",
+    "archiveDate": "2027-01-15T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000415",
+      "code": "97AS",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 2,
+      "name": "DEFENSE LOGISTICS AGENCY",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100007193",
+      "code": "DLA MARITIME",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 3,
+      "name": "DLA MARITIME",
+      "type": "MAJOR COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100090974",
+      "code": "DLA MARITIME MECH",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 4,
+      "name": "DLA MARITIME MECHANICSBURG",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "500032510",
+      "code": "SPRMM1",
+      "address": {
+       "zip": "17055-0788",
+       "country": "USA",
+       "city": "MECHANICSBURG",
+       "streetAddress": "DLR PROCUREMENT OPS DSCC-ZI  COC W5",
+       "streetAddress2": "P. O. BOX 2020, 5450 CARLISLE PIKE",
+       "state": "PA"
+      },
+      "level": 5,
+      "name": "SPRMM1 DLA MECHANICSBURG",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "responseDateActual": "2026-12-31T16:30:00-04:00",
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "fullName": "Buyer Name 1",
+      "type": "primary",
+      "email": "buyer1@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-01T10:05:06+00:00",
+    "solicitationNumber": "SPRMM127QKA95",
+    "_samdotgovType": "opportunity",
+    "responseTimeZone": "America/New_York",
+    "modifiedDate": "2026-12-01T10:02:24+00:00",
+    "_id": "492c75a3d60d4a4b941923abc2671915",
+    "naics": [
+     {
+      "code": "333618",
+      "id": 829,
+      "value": "Other Engine Equipment Manufacturing"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "J066",
+      "id": "10215",
+      "value": "MAINT/REPAIR/REBUILD OF EQUIPMENT- INSTRUMENTS AND LABORATORY EQUIPMENT"
+     },
+     {
+      "code": "J0 - MAINT, REPAIR, REBUILD OF EQUIPMENT"
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": {
+      "code": "NONE"
+     },
+     "setAside": {
+      "code": "NONE"
+     }
+    },
+    "publishDate": "2026-12-03T00:56:57+00:00",
+    "type": {
+     "code": "r",
+     "value": "Sources Sought"
+    },
+    "title": "RFI 36C25627Q0192 - WatchPat Direct Program Service.",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-03T00:53:58.281490",
+      "content": "<p>The purpose of this RFI is to identify potential sources that will aid in defining the procurement strategy for example, set-aside, sole source, or unrestricted for a solicitation the VA intends on issuing shortly as follows:</p>\n\n<p></p>\n\n<p>The Michael E. DeBakey VA Medical Center (MEDVAMC) located in Houston, Texas has a requirement for WatchPat Direct Program Service.</p>\n\n<ol>\n\t<li>The contractor shall provide services in accordance with the SOW for the Houston (Main Campus) location.</li>\n</ol>\n\n<p>Base Year: 2/23/2027 - 2/22/2028</p>\n\n<p>Option Year 1: 2/23/2028 &ndash; 2/22/2029</p>\n\n<p>Option Year 2: 2/23/2029 &ndash; 2/22/2030</p>\n"
+     }
+    ],
+    "responseDate": "2026-12-09T21:00:00+00:00",
+    "cleanSolicitationNumber": "36C25627Q0192",
+    "archiveDate": "2026-12-24T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100006568",
+      "code": "3600",
+      "address": {
+       "country": "US"
+      },
+      "level": 1,
+      "name": "VETERANS AFFAIRS, DEPARTMENT OF",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000214",
+      "code": "3600",
+      "address": {},
+      "level": 2,
+      "name": "VETERANS AFFAIRS, DEPARTMENT OF",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100186525",
+      "code": "36C256",
+      "address": {
+       "zip": "39157",
+       "country": "USA",
+       "streetAddress": "715 SOUTH PEAR ORCHARD RD., PLAZA 1",
+       "city": "RIDGELAND",
+       "state": "MS"
+      },
+      "level": 3,
+      "name": "256-NETWORK CONTRACT OFFICE 16 (36C256)",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "originalPublishDate": "2026-12-03T00:56:57+00:00",
+    "responseDateActual": "2026-12-09T15:00:00-06:00",
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "",
+      "fullName": "Buyer Name 1",
+      "type": "primary",
+      "fax": "",
+      "email": "buyer1@example.gov"
+     },
+     {
+      "phone": "",
+      "fullName": "Buyer Name 2",
+      "type": "secondary",
+      "fax": "",
+      "email": "buyer2@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-03T07:26:10+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "77030",
+      "country": "USA",
+      "city": "35000",
+      "state": "TX"
+     }
+    ],
+    "solicitationNumber": "36C25627Q0192",
+    "_samdotgovType": "opportunity",
+    "originalResponseDate": "2026-12-09T21:00:00+00:00",
+    "responseTimeZone": "America/Chicago",
+    "modifiedDate": "2026-12-03T00:56:57+00:00",
+    "_id": "f161c51d3e3b414f896327f16b98cf3a",
+    "naics": [
+     {
+      "code": "339112",
+      "id": "1009",
+      "value": "Surgical and Medical Instrument Manufacturing"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "Z2JZ",
+      "id": "12096",
+      "value": "REPAIR OR ALTERATION OF MISCELLANEOUS BUILDINGS"
+     },
+     {
+      "code": "Z2 - MAINT, ALTER, REPAIR NONBUILDINGS"
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": {
+      "code": "SBA",
+      "value": "Total Small Business Set-Aside (FAR 19.5)"
+     },
+     "setAside": {
+      "code": "SBA",
+      "value": "Total Small Business Set-Aside (FAR 19.5)"
+     }
+    },
+    "publishDate": "2026-12-02T22:07:09+00:00",
+    "type": {
+     "code": "k",
+     "value": "Combined Synopsis/Solicitation"
+    },
+    "title": "1AD Best of the Best Signage Replacement",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-02T22:06:44.300563",
+      "content": "<p><strong>*****ATTENTION*****</strong></p>\n\n<p><strong>Clarifications</strong></p>\n\n<ol>\n\t<li>Removing the sign panels from the roadside posts is <strong>NOT</strong> permitted.</li>\n\t<li>Arlon DPF 4000 (3.5-mil exterior polymeric film with permanent opaque/tinted pressure-sensitive adhesive) is acceptable for this requirement as a base vinyl film under PWS Section 4.3.1, <strong>PROVIDED</strong> it is paired with a compliant 2.0-mil minimum cast matte clear UV-inhibiting overlaminate and backed by the mandatory 1-Year Desert Workmanship &amp; Material Warranty ({A.010}).</li>\n</ol>\n\n<p></p>\n\n<p><strong>*****ATTENTION*****</strong></p>\n\n<p>The Government has posted responses to questions received 27 Novemeber 2026 regarding Solicitation&nbsp;W911SG27QA007. The attached document is provided for informational purposes and should be reviewed in its entirety by all interested offerors.</p>\n\n<p>Please submit <strong>all</strong> required document.</p>\n\n<p></p>\n\n<p>The Mission and Installation Contracting Command &ndash; Fort Bliss (MICC-Fort Bliss) is issuing commercial Request for Quotation (RFQ) W911SG27QA007 on behalf of the 1st Armored Division (1AD) for turnkey annual batch refurbishment of twenty-four (24) permanent 5&#39;x9&#39; outdoor roadside recognition signs along four primary traffic corridors at Fort Bliss, TX, and the turnkey production and FOB Destination delivery of sixty (60) complete 80&quot;x33&quot; free-standing indoor display banner stands (including suppo"
+     }
+    ],
+    "responseDate": "2026-12-04T00:00:00+00:00",
+    "cleanSolicitationNumber": "W911SG27QA007",
+    "archiveDate": "2026-12-18T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {},
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000201",
+      "code": "2100",
+      "address": {},
+      "level": 2,
+      "name": "DEPT OF THE ARMY",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100000117",
+      "code": "AMC",
+      "address": {},
+      "level": 3,
+      "name": "AMC",
+      "type": "MAJOR COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100007305",
+      "code": "ACC",
+      "address": {},
+      "level": 4,
+      "name": "ACC",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100007306",
+      "code": "MICC",
+      "address": {},
+      "level": 5,
+      "name": "MISSION & INSTALLATION CONTRACTING COMMAND",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100011662",
+      "code": "418TH CSB",
+      "address": {},
+      "level": 6,
+      "name": "418TH CSB",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "500036829",
+      "code": "W911SG",
+      "address": {
+       "zip": "79916-6812",
+       "country": "USA",
+       "streetAddress": "BLDG 2021",
+       "city": "FORT BLISS",
+       "streetAddress2": "1733 PLEASONTON ROAD",
+       "state": "TX"
+      },
+      "level": 7,
+      "name": "W6QM MICC-FT BLISS",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "originalPublishDate": "2026-11-24T20:28:28+00:00",
+    "responseDateActual": "2026-12-03T17:00:00-07:00",
+    "modifications": {
+     "count": 2
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "",
+      "fullName": "Buyer Name 1",
+      "type": "primary",
+      "fax": "",
+      "email": "buyer1@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-03T06:52:47+00:00",
+    "placeOfPerformance": [
+     {
+      "country": "USA",
+      "city": "26664",
+      "state": "TX"
+     }
+    ],
+    "solicitationNumber": "W911SG27QA007",
+    "_samdotgovType": "opportunity",
+    "parentNoticeId": "2bcdca13f62a43c193763b51ad58980a",
+    "originalResponseDate": "2026-12-04T00:00:00+00:00",
+    "responseTimeZone": "America/Denver",
+    "modifiedDate": "2026-12-02T22:07:09+00:00",
+    "_id": "e1052b4b98734b0e886a99d413b6a2fb",
+    "naics": [
+     {
+      "code": "541890",
+      "id": "1836",
+      "value": "Other Services Related to Advertising"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "1410",
+      "id": "6166",
+      "value": "GUIDED MISSILES"
+     },
+     {
+      "code": "14 - GUIDED MISSLES"
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": {
+      "code": "NONE"
+     },
+     "setAside": {
+      "code": "NONE"
+     }
+    },
+    "publishDate": "2026-12-02T20:22:00+00:00",
+    "type": {
+     "code": "p",
+     "value": "Presolicitation"
+    },
+    "title": "Notice of Intent to Sole Source PMX-201 FMS Harpoon SLEP Seeker Sustainment Support and Spares",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-02T19:52:56.720945",
+      "content": "<p>This synopsis is for informational purposes only.&nbsp;The Naval Air Systems Command {NAVAIR) Precision Strike Weapons Program Office (PMX-201) intends to enter into sole source negotiations and subsequently award a Firm-Fixed Price Delivery Order under a Basic Ordering Agreement with Raytheon Company. This order is for Harpoon Service Life Extension Program (SLEP) Seeker Sustainment and lay-in spares to reduce repair time by prepositioning replacement parts for&nbsp; Foreign Military Sales (FMS) customers.</p>\n\n<p></p>\n\n<p>THIS NOTICE IS NOT A REQUEST FOR COMPETITIVE PROPOSALS. This acquisition is being pursued on a sole source basis under the statutory authority of 10 U.S.C. 3204(a)(1), as implemented by Federal Acquisition Regulation (FAR) 6.103-1, only one responsible source and no other supplies or services will satisfy agency requirements. Unless stated herein, no additional information is available. Requests for the same will be disregarded. Responsible interested parties may submit a capability statement in which they identify their interest and capability to respond to this requirement. The Government will consider all information received by&nbsp;the response date. A determination by the Government not to compete this procurement based upon responses to this notice is solely within the discretion of the Government.&nbsp;</p>\n\n<p>GENERAL INFORMATION: Raytheon Company is the design authority for the Harpoon Weapon System (HWS) SLEP Seeker and maintains and controls"
+     }
+    ],
+    "responseDate": "2026-12-18T22:00:00+00:00",
+    "cleanSolicitationNumber": "N0001926RFPREQWPM2010313",
+    "archiveDate": "2027-01-02T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {},
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000188",
+      "code": "1700",
+      "address": {},
+      "level": 2,
+      "name": "DEPT OF THE NAVY",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100005067",
+      "code": "NAVAIR",
+      "address": {},
+      "level": 3,
+      "name": "NAVAIR",
+      "type": "MAJOR COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100005068",
+      "code": "NAVAIR HQS",
+      "address": {},
+      "level": 4,
+      "name": "NAVAIR HQS",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100226089",
+      "code": "N00019",
+      "address": {
+       "zip": "20670-5000",
+       "country": "USA",
+       "streetAddress": "NAVAL AIR SYSTEMS CMD HEADQUARTERS",
+       "city": "PATUXENT RIVER",
+       "streetAddress2": "NAVAL AIR STATION",
+       "state": "MD"
+      },
+      "level": 5,
+      "name": "NAVAL AIR SYSTEMS COMMAND",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "originalPublishDate": "2026-12-02T20:22:00+00:00",
+    "responseDateActual": "2026-12-18T17:00:00-05:00",
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "",
+      "fullName": "Buyer Name 1",
+      "type": "primary",
+      "fax": "",
+      "email": "buyer1@example.gov"
+     },
+     {
+      "phone": "",
+      "fullName": "Buyer Name 2",
+      "type": "secondary",
+      "fax": "",
+      "email": "buyer2@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-03T06:52:47+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "75071",
+      "country": "USA",
+      "state": "TX"
+     }
+    ],
+    "solicitationNumber": "N00019-26-RFPREQ-WPM201-0313",
+    "_samdotgovType": "opportunity",
+    "originalResponseDate": "2026-12-18T22:00:00+00:00",
+    "responseTimeZone": "America/New_York",
+    "modifiedDate": "2026-12-02T20:22:00+00:00",
+    "_id": "45a697c2416f4888aa9c5669728a598d",
+    "naics": [
+     {
+      "code": "336414",
+      "id": "968",
+      "value": "Guided Missile and Space Vehicle Manufacturing"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "R425",
+      "id": "11130",
+      "value": "ENGINEERING AND TECHNICAL SERVICES"
+     },
+     {}
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {},
+    "publishDate": "2026-12-02T21:09:15+00:00",
+    "type": {
+     "code": "o",
+     "value": "Solicitation"
+    },
+    "title": "Low Altitude Navigation and Targeting Infrared for Night (LANTIRN) USAF Sustaining Engineering Services Follow On",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-02T21:06:36.089557",
+      "content": "<p>This solicitation provides the Government&rsquo;s intent to award a sole source contract for Low Altitude Navigation and Targeting Infrared for Night (LANTIRN) Terrain Following Radar (TFR) USAF Sustaining Engineering Services in support of the AAQ-13 Navigation Pod TFR system, associated subassemblies, and Line Replaceable Units (LRUs).&nbsp;</p>\n\n<p>The solicitation is for engineering and technical sustainment services for which the Government intends to negotiate and award a sole source contract to Raytheon (CAGE Code 96214), McKinney, Texas, pursuant to Revolutionary FAR Overhaul (RFO) 6.302-1 and 10 U.S.C. 3204(a)(1), Only One Responsible Source. Raytheon is the Original Equipment Manufacturer (OEM) and the only known source with the requisite technical data, engineering expertise, and specialized capability necessary to perform sustainment engineering for the LANTIRN Terrain Following Radar (TFR) system.&nbsp;</p>\n\n<p>The contractor shall provide sustaining engineering support including, but not limited to, evaluation and resolution of system maintenance deficiencies, mitigation of parts obsolescence, integration support between the F-15E aircraft and the LANTIRN Navigation Pod TFR system, sustainment studies and technical analyses, review and support of Government Engineering Change Proposals (ECPs), reliability and maintainability (R&amp;M) engineering, Information Assurance/Cybersecurity support, and related technical services required to sustain operational capab"
+     }
+    ],
+    "responseDate": "2027-02-12T21:00:00+00:00",
+    "cleanSolicitationNumber": "FA854027QB001",
+    "archiveDate": "2027-02-27T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {},
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000251",
+      "code": "5700",
+      "address": {},
+      "level": 2,
+      "name": "DEPT OF THE AIR FORCE",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100000570",
+      "code": "AFMC",
+      "address": {},
+      "level": 3,
+      "name": "AIR FORCE MATERIEL COMMAND",
+      "type": "MAJOR COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100000997",
+      "code": "AFLCMC",
+      "address": {},
+      "level": 4,
+      "name": "AIR FORCE LIFE CYCLE MANAGEMENT CENTER",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100001035",
+      "code": "PEO-ACS",
+      "address": {},
+      "level": 5,
+      "name": "AGILE COMBAT SYSTEMS",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "500045859",
+      "code": "FA8540",
+      "address": {
+       "zip": "31098-1670",
+       "country": "USA",
+       "streetAddress": "CP 478-926-6962",
+       "city": "ROBINS AFB",
+       "streetAddress2": "320 RICHARD RAY BLVD",
+       "state": "GA"
+      },
+      "level": 6,
+      "name": "FA8540  AFLCMC WNKE",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "originalPublishDate": "2026-12-02T21:09:15+00:00",
+    "responseDateActual": "2027-02-12T16:00:00-05:00",
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "",
+      "fullName": "Buyer Name 1",
+      "type": "primary",
+      "fax": "",
+      "email": "buyer1@example.gov"
+     },
+     {
+      "phone": "",
+      "fullName": "Buyer Name 2",
+      "type": "secondary",
+      "fax": "",
+      "email": "buyer2@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-03T07:09:30+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "75071",
+      "country": "USA",
+      "state": "TX"
+     }
+    ],
+    "solicitationNumber": "FA854027QB001",
+    "_samdotgovType": "opportunity",
+    "originalResponseDate": "2027-02-12T21:00:00+00:00",
+    "responseTimeZone": "America/New_York",
+    "modifiedDate": "2026-12-02T21:09:15+00:00",
+    "_id": "ad951d518dcf471d942988aa48351d89",
+    "naics": [
+     {
+      "code": "334511",
+      "id": "880",
+      "value": "Search, Detection, Navigation, Guidance, Aeronautical, and Nautical System and Instrument Manufacturing"
+     }
+    ]
+   },
+   {
+    "psc": [
+     {
+      "code": "Y1AA",
+      "id": "11801",
+      "value": "CONSTRUCTION OF OFFICE BUILDINGS"
+     },
+     {
+      "code": "Y1 - CONSTRUCTION OF BUILDINGS"
+     }
+    ],
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": {
+      "code": "NONE"
+     },
+     "setAside": {
+      "code": "NONE"
+     }
+    },
+    "publishDate": "2026-12-02T20:29:22+00:00",
+    "type": {
+     "code": "r",
+     "value": "Sources Sought"
+    },
+    "title": "USACE Galveston District - Jadwin HVAC and Controls Redesign",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-12-02T20:28:07.465457",
+      "content": "<p>The U.S. Army Corps of Engineers (USACE), Galveston District, is conducting market research to identify capable small-business concerns for the Jadwin HVAC and Controls Redesign project at the Jadwin Building, Galveston, Texas.</p>\n\n<p><strong>THIS IS A SOURCES SOUGHT NOTICE ONLY. IT IS NOT A SOLICITATION, REQUEST FOR PROPOSALS, OR REQUEST FOR QUOTATIONS. THIS NOTICE DOES NOT CONSTITUTE A GOVERNMENT COMMITMENT TO AWARD A CONTRACT. THE GOVERNMENT WILL NOT REIMBURSE RESPONDENTS FOR COSTS INCURRED IN PREPARING A RESPONSE.</strong></p>\n\n<p>The Government may use responses to refine the requirement and determine the appropriate acquisition strategy, including whether a future procurement should be set aside for small business. The Government currently anticipates a single-award, firm-fixed-price construction contract with an estimated period of performance of approximately 275 calendar days after Notice to Proceed.</p>\n\n<p><strong>DESCRIPTION OF REQUIREMENT</strong></p>\n\n<p>The requirement is for modernization of HVAC controls and terminal-unit systems at the occupied Jadwin Building. The contractor will furnish all labor, materials, equipment, supervision, quality control, and incidentals necessary to provide complete and operational HVAC and building automation systems.</p>\n\n<p>The anticipated work includes:</p>\n\n<p>- Demolition and installation of new variable air volume (VAV) terminal units and associated components;</p>\n\n<p>- Related heating-hot-water piping, reheat contro"
+     }
+    ],
+    "responseDate": "2026-12-17T20:00:00+00:00",
+    "cleanSolicitationNumber": "W912HY27X1CZQ",
+    "archiveDate": "2027-01-01T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {},
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000201",
+      "code": "2100",
+      "address": {},
+      "level": 2,
+      "name": "DEPT OF THE ARMY",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100000026",
+      "code": "USACE",
+      "address": {},
+      "level": 3,
+      "name": "USACE",
+      "type": "MAJOR COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100221321",
+      "code": "SWD",
+      "address": {},
+      "level": 4,
+      "name": "SWD",
+      "type": "SUB COMMAND",
+      "status": "active"
+     },
+     {
+      "organizationId": "100221632",
+      "code": "W912HY",
+      "address": {
+       "zip": "77550-1229",
+       "country": "USA",
+       "streetAddress": "KO CONTRACTING DIVISION",
+       "city": "GALVESTON",
+       "streetAddress2": "2000 FORT POINT ROAD",
+       "state": "TX"
+      },
+      "level": 5,
+      "name": "US ARMY ENGINEER DISTRICT GALVESTON",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "originalPublishDate": "2026-12-02T20:29:22+00:00",
+    "responseDateActual": "2026-12-17T14:00:00-06:00",
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "",
+      "fullName": "Buyer Name 1",
+      "type": "primary",
+      "fax": "",
+      "email": "buyer1@example.gov"
+     }
+    ],
+    "indexedDate": "2026-12-03T07:09:30+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "77550",
+      "country": "USA",
+      "state": "TX"
+     }
+    ],
+    "solicitationNumber": "W912HY27X1CZQ",
+    "_samdotgovType": "opportunity",
+    "originalResponseDate": "2026-12-17T20:00:00+00:00",
+    "responseTimeZone": "America/Chicago",
+    "modifiedDate": "2026-12-02T20:29:22+00:00",
+    "_id": "a1589024293042738c59705daf1913d8",
+    "naics": [
+     {
+      "code": "238220",
+      "id": "253",
+      "value": "Plumbing, Heating, and Air-Conditioning Contractors"
+     }
+    ]
+   },
+   {
+    "isCanceled": false,
+    "_index": "db-prod-samdotgovsearch-fbo2_idxref_01172024",
+    "solicitation": {
+     "originalSetAside": null,
+     "setAside": null
+    },
+    "publishDate": "2026-11-30T19:25:59+00:00",
+    "type": {
+     "code": "a",
+     "value": "Award Notice"
+    },
+    "title": "ENGINE DIESEL; NSN: 2815-01-536-9262",
+    "isActive": true,
+    "descriptions": [
+     {
+      "lastModifiedDate": "2026-11-30T19:25:59.96+00:00",
+      "content": "<p>Solicitation, W912CH-26-R-A090, is awarded as a Firm Fixed Price (FFP) Contract, W912CH-27-D-A017, to Melton Sales &amp; Service (CAGE 4X8W5) for the supplies identified below:</p>\n\n<p>NOUN: ENGINE DIESEL&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</p>\n\n<p>NSN: 2815-01-536-9262</p>\n\n<p>PART NUMBER: 1D81C-24VOLT-MMC-SPEC323</p>\n\n<p></p>\n"
+     }
+    ],
+    "cleanSolicitationNumber": "W912CH27DA016",
+    "archiveDate": "2026-12-15T00:00:00+00:00",
+    "organizationHierarchy": [
+     {
+      "organizationId": "100000000",
+      "code": "9700",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 1,
+      "name": "DEPT OF DEFENSE",
+      "type": "DEPARTMENT",
+      "status": "active"
+     },
+     {
+      "organizationId": "300000201",
+      "code": "2100",
+      "address": {
+       "zip": null,
+       "country": null,
+       "city": null,
+       "streetAddress": null,
+       "streetAddress2": null,
+       "state": null
+      },
+      "level": 2,
+      "name": "DEPT OF THE ARMY",
+      "type": "AGENCY",
+      "status": "active"
+     },
+     {
+      "organizationId": "100255245",
+      "code": "W912CH",
+      "address": {
+       "zip": "48397-5000",
+       "country": "USA",
+       "city": "WARREN",
+       "streetAddress": "KO DIRECTORATE OF CONTRACTING",
+       "streetAddress2": "6501 EAST 11 MILE ROAD",
+       "state": "MI"
+      },
+      "level": 3,
+      "name": "W6QK ACC- DTA",
+      "type": "OFFICE",
+      "status": "active"
+     }
+    ],
+    "modifications": {
+     "count": 0
+    },
+    "_type": "opportunity",
+    "pointOfContacts": [
+     {
+      "phone": "",
+      "fullName": "Buyer Name 1",
+      "fax": "",
+      "type": "primary",
+      "title": null,
+      "email": "buyer1@example.gov"
+     }
+    ],
+    "indexedDate": "2026-11-30T19:30:09+00:00",
+    "placeOfPerformance": [
+     {
+      "zip": "08022",
+      "country": "USA",
+      "city": "14650",
+      "streetAddress": null,
+      "streetAddress2": null,
+      "state": "NJ"
+     }
+    ],
+    "solicitationNumber": "W912CH-27-D-A016",
+    "_samdotgovType": "opportunity",
+    "modifiedDate": "2026-11-30T19:25:59+00:00",
+    "_id": "9d7bc86c4d1a472ea2f02facbaa84293",
+    "naics": [
+     {
+      "code": "333618",
+      "id": 829,
+      "value": "Other Engine Equipment Manufacturing"
+     }
+    ]
+   }
+  ]
+ },
+ "page": {
+  "size": 100,
+  "totalElements": 208,
+  "totalPages": 3,
+  "number": 0
+ }
+}

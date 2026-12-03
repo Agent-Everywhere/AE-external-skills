@@ -1,0 +1,46 @@
+{
+ "success": 1,
+ "message": "Success",
+ "payload": {
+  "projects": {
+   "257077": {
+    "ProjectID": "257077",
+    "PrivateProjectID": "df78fad00353973b4f61305dbda19753",
+    "ReferenceID": "IFB 2027000002",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "Laboratory Testing and Analysis of Fluids, Gases and Waste Liquids",
+    "DateClose": "2026-12-09 20:00:00",
+    "DepartmentID": "2304"
+   },
+   "258457": {
+    "ProjectID": "258457",
+    "PrivateProjectID": "0659033fc7f63ff2900e3f6be650b7d6",
+    "ReferenceID": "RFP 2027000007",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "Social Media Influencer Marketing Services",
+    "DateClose": "2026-12-09 20:00:00",
+    "DepartmentID": "2304"
+   },
+   "261119": {
+    "ProjectID": "261119",
+    "PrivateProjectID": "453103aa2cb4f28843ec78a0c05beb20",
+    "ReferenceID": "RFP 2027000014",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "Enterprise Resource Planning (ERP) Support",
+    "DateClose": "2026-12-09 20:00:00",
+    "DepartmentID": "2304"
+   }
+  },
+  "departments": {
+   "2304": {
+    "DepartmentName": "Purchasing"
+   }
+  }
+ }
+}

@@ -1,0 +1,64 @@
+{
+ "success": 1,
+ "message": "Success",
+ "payload": {
+  "projects": {
+   "258368": {
+    "ProjectID": "258368",
+    "PrivateProjectID": "937236f14fd2cd2d5195fcc7d995832e",
+    "ReferenceID": "26/0351",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "RFP - Inventory Management System for Harris Health",
+    "DateClose": "2026-12-07 20:00:00",
+    "DepartmentID": "2789"
+   },
+   "254629": {
+    "ProjectID": "254629",
+    "PrivateProjectID": "d1d9cce6da512ea1c766ee9b1427275f",
+    "ReferenceID": "26/0328",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "ITB - Irrigation Parts and Related Items for Harris County",
+    "DateClose": "2026-12-07 20:00:00",
+    "DepartmentID": "2771"
+   },
+   "261290": {
+    "ProjectID": "261290",
+    "PrivateProjectID": "d6248f2826da1f62ca918211d8ea3eb8",
+    "ReferenceID": "26/0370",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "RFSQ - Professional Engineering Services Vendor Pool for Traffic Engineering Services for the Development and Implementation of Traffic & Mobility Infrastructure Projects for Harris County Office of the County Engineer",
+    "DateClose": "2026-12-07 20:00:00",
+    "DepartmentID": "3610"
+   },
+   "259865": {
+    "ProjectID": "259865",
+    "PrivateProjectID": "fa5fbae9a40b8e906cd1d0de96a1b662",
+    "ReferenceID": "26/0363",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "CSP - Boyce Dorian Park Improvement Plan for the Office of the County Engineer ($1,743,261)",
+    "DateClose": "2026-12-07 20:00:00",
+    "DepartmentID": "3610"
+   },
+   "261461": {
+    "ProjectID": "261461",
+    "PrivateProjectID": "e60cfa6b84c0d7ac7352b04c9c8c5e7c",
+    "ReferenceID": "26/0372",
+    "ProjectStatusID": "2",
+    "ProjectSubStatusID": "1",
+    "ProjectVisibilityID": "1",
+    "ProjectName": "ITB - Construction of Sidewalks for Cypress Station Area (2024) for Harris County Precinct 1",
+    "DateClose": "2026-12-07 20:00:00",
+    "DepartmentID": "3610"
+   }
+  },
+  "departments": []
+ }
+}

@@ -1,0 +1,94 @@
+{
+ "_links": {
+  "self": {
+   "href": "/opps/v2/opportunities/632d9ba5047749db808fc09091ce4cd2"
+  },
+  "opportunity:publish:latest": {
+   "href": "/opps/v2/opportunities/632d9ba5047749db808fc09091ce4cd2"
+  }
+ },
+ "archived": false,
+ "cancelled": false,
+ "createdDate": "2026-10-28T17:22:26.896Z",
+ "data2": {
+  "type": "p",
+  "solicitationNumber": "SPE603-27-R-5X03",
+  "title": "Government-Owned, Contractor-Operated (GOCO) fuel services at Naval Air Station Corpus Christi, TX",
+  "organizationId": "500000094",
+  "version": "2",
+  "award": {},
+  "solicitation": {
+   "setAside": "SDVOSBC",
+   "deadlines": {
+    "response": "2026-11-20T14:00:00-05:00",
+    "responseTz": "America/New_York"
+   }
+  },
+  "classificationCode": "M1GC",
+  "additionalReporting": [
+   "none"
+  ],
+  "naics": [
+   {
+    "code": [
+     "493190"
+    ],
+    "type": "primary"
+   }
+  ],
+  "pointOfContact": [
+   {
+    "type": "primary",
+    "fullName": "Buyer Name 1",
+    "email": "buyer1@example.gov",
+    "phone": "555-010-0001"
+   },
+   {
+    "type": "secondary",
+    "fullName": "Buyer Name 2",
+    "email": "buyer2@example.gov",
+    "phone": "555-010-0002",
+    "fax": ""
+   }
+  ],
+  "placeOfPerformance": {
+   "city": {
+    "code": "17000",
+    "name": "Corpus Christi"
+   },
+   "state": {
+    "code": "TX",
+    "name": "Texas"
+   },
+   "zip": "78418",
+   "country": {
+    "code": "USA",
+    "name": "UNITED STATES"
+   }
+  },
+  "archive": {
+   "type": "auto15",
+   "date": "2026-12-05"
+  }
+ },
+ "deleted": false,
+ "description": [
+  {
+   "body": "(trimmed)"
+  }
+ ],
+ "id": "632d9ba5047749db808fc09091ce4cd2",
+ "latest": true,
+ "modifiedDate": "2026-10-30T17:45:17.425Z",
+ "opportunityId": "632d9ba5047749db808fc09091ce4cd2",
+ "parent": {},
+ "postedDate": "2026-10-30T17:45:17.416Z",
+ "related": {
+  "opportunityId": "c4bc4ecc72404bd8bf8a8668f0388d40"
+ },
+ "status": {
+  "code": "published",
+  "value": "Published"
+ },
+ "totalCount": 0
+}
