@@ -29,6 +29,9 @@ order, plurals allowed; `word !next` = not when `next` follows. `search` output 
 
 ## Sources (discovery notes, checked 2026-12-02)
 
+2026-12-03: dallasisd, garlandisd, mesquiteisd, galvestoncountytx, fortbendcountytx and txdot each returned `success:1` from
+`getOpenPublicOpportunitiesSectionData`.
+
 ### esbd
 
 Same service as the `texas-bids` plugin (this copy is independent):
@@ -80,9 +83,14 @@ empty. The bid link is `https://<portal>.bonfirehub.com/opportunities/<ProjectID
 `.../portal/?tab=openOpportunities` is in the JSON as `portal_url`.
 
 Cloudflare answers `429` after about 10 calls a minute from one address. The CLI makes one call per portal (not per keyword), at
-least 6 seconds apart, with no retries. A `429`, an HTML challenge page or any error skips that portal with a warning; after a
+least 7 seconds apart (start to start), with no retries. A `429`, an HTML challenge page or any error skips that portal with a warning; after a
 `429` it waits 30 s before the next portal, and a second `429` in a row skips the remaining portals. If every portal fails, the
 source is reported as failed. Portal names must be lowercase letters, digits and hyphens (they become part of a host name).
+
+Default portals (13): harriscountytx, ridemetro, dallascityhall, dart, fortworthtexas, arlingtontx, dentoncounty, dallasisd, garlandisd,
+mesquiteisd, galvestoncountytx, fortbendcountytx, txdot. At one call per 7 seconds a full default run (13 portals × 7 s) spends about 90 seconds on Bonfire
+alone (about 84 s of waiting between calls plus the replies). Add others with `--bonfire-orgs`; a portal that does not exist
+fails to resolve and is skipped with a warning.
 
 ## Time zone and waiting limits
 

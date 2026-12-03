@@ -433,9 +433,9 @@ function createHttp({
 }
 
 // src/bonfire.js
-var MIN_INTERVAL_MS = 6e3;
+var MIN_INTERVAL_MS = 7e3;
 var BACKOFF_429_MS = 3e4;
-var DEFAULT_ORGS = ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty"];
+var DEFAULT_ORGS = ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty", "dallasisd", "garlandisd", "mesquiteisd", "galvestoncountytx", "fortbendcountytx", "txdot"];
 var ORG_NAMES = {
   harriscountytx: "Harris County",
   ridemetro: "METRO (Houston)",
@@ -443,7 +443,13 @@ var ORG_NAMES = {
   dart: "DART (Dallas Area Rapid Transit)",
   fortworthtexas: "City of Fort Worth",
   arlingtontx: "City of Arlington",
-  dentoncounty: "Denton County"
+  dentoncounty: "Denton County",
+  dallasisd: "Dallas ISD",
+  garlandisd: "Garland ISD",
+  mesquiteisd: "Mesquite ISD",
+  galvestoncountytx: "Galveston County",
+  fortbendcountytx: "Fort Bend County",
+  txdot: "TxDOT"
 };
 var BonfireError = class extends SourceError {
 };

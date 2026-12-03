@@ -49,7 +49,7 @@ test("search queries all three sources and prints every field", async () => {
   assert.match(out, /https:\/\/harriscountytx\.bonfirehub\.com\/opportunities\/254629/);
   assert.equal(f.hits.esbd, 5, "one ESBD request per keyword");
   assert.equal(f.hits.sam, 5, "one SAM search per keyword");
-  assert.equal(f.hits.bonfire, 7, "one Bonfire call per default portal, not per keyword");
+  assert.equal(f.hits.bonfire, 13, "one Bonfire call per default portal, not per keyword");
   assert.ok(f.calls.filter((c) => c.url.startsWith("https://sam.gov/")).every((c) => c.init.headers.accept === "*/*"), "SAM.gov answers 406 to a strict JSON Accept header");
   assert.ok(f.calls.filter((c) => c.url.includes("bonfirehub")).every((c) => c.init.headers.accept === "application/json"));
 });
@@ -189,7 +189,7 @@ test("doctor reports each source and succeeds when at least one answers", async 
   assert.equal(await main(["doctor"], t.io), 0);
   assert.match(t.out(), /ok     esbd: /);
   assert.match(t.out(), /FAILED sam: SAM\.gov answered HTTP 403/);
-  assert.match(t.out(), /ok     bonfire: harriscountytx answered with 5 open opportunities \(checked 1 of 7 portals\)/);
+  assert.match(t.out(), /ok     bonfire: harriscountytx answered with 5 open opportunities \(checked 1 of 13 portals\)/);
   assert.match(t.out(), /2 of 3 sources answered/);
   const all = makeIo(mockFetch(() => res("down", { status: 500 })), { backoffMs: 1 });
   assert.equal(await main(["doctor"], all.io), 1);

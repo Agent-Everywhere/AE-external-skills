@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BACKOFF_429_MS, BonfireError, DEFAULT_ORGS, keywordMatches, normalizeProject, parseOrgs, parseSection, searchBonfire } from "../src/bonfire.js";
+import { BACKOFF_429_MS, MIN_INTERVAL_MS, BonfireError, DEFAULT_ORGS, keywordMatches, normalizeProject, parseOrgs, parseSection, searchBonfire } from "../src/bonfire.js";
 import { createHttp } from "../src/http.js";
 import { fakeClock, fixture, govFetch, res } from "./helpers.js";
 
@@ -9,7 +9,7 @@ const ride = fixture("bonfire-ridemetro.json");
 const mk = (f) => { const c = fakeClock(); return { c, http: createHttp({ fetchImpl: f, sleep: c.sleep, now: c.now, minIntervalMs: 6000, maxRetries: 0, label: "Bonfire" }) }; };
 
 test("the default portals are the Texas list from the brief", () => {
-  assert.deepEqual(DEFAULT_ORGS, ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty"]);
+  assert.deepEqual(DEFAULT_ORGS, ["harriscountytx", "ridemetro", "dallascityhall", "dart", "fortworthtexas", "arlingtontx", "dentoncounty", "dallasisd", "garlandisd", "mesquiteisd", "galvestoncountytx", "fortbendcountytx", "txdot"]);
 });
 
 test("a project becomes a bid with the portal's agency name, reference number, close date and link", () => {
@@ -90,4 +90,13 @@ test("--bonfire-orgs names must be plain portal names (they become part of a hos
     if (bad === "") continue;
     assert.throws(() => parseOrgs([bad]), BonfireError, bad);
   }
+});
+
+test("with the default portals no rolling 60 s window holds 10 or more Bonfire calls (Cloudflare 429s at about 10 a minute)", () => {
+  // Calls are spaced start to start by MIN_INTERVAL_MS, so call i starts at i * MIN_INTERVAL_MS at the earliest.
+  const starts = DEFAULT_ORGS.map((_, i) => i * MIN_INTERVAL_MS);
+  let worst = 0;
+  for (const s of starts) worst = Math.max(worst, starts.filter((t) => t >= s && t < s + 60000).length);
+  assert.ok(worst < 10, `worst 60 s window holds ${worst} calls`);
+  assert.ok(MIN_INTERVAL_MS >= 7000);
 });
