@@ -339,8 +339,93 @@ async function pingSam({ http }) {
   return `${r.total} active notices match "generator"`;
 }
 
+// src/beaconbid.js
+import { readFile } from "node:fs/promises";
+var BeaconbidError = class extends SourceError {
+};
+var STALE_DAYS = 2;
+function parseCapture(text, label = "the BeaconBid file") {
+  let v = String(text ?? "").replace(/^﻿/, "").trim();
+  try {
+    for (let i = 0; i < 3 && typeof v === "string"; i++) v = JSON.parse(v);
+  } catch {
+    throw new BeaconbidError(`${label} is not valid JSON (save exactly what the browser snippet returned)`);
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new BeaconbidError(`${label} is not a BeaconBid capture (expected an object with a "rows" list)`);
+  if (v.source !== void 0 && v.source !== "beaconbid") throw new BeaconbidError(`${label} is not a BeaconBid capture (its source is "${clean(v.source).slice(0, 20)}")`);
+  if (!Array.isArray(v.rows)) throw new BeaconbidError(`${label} has no "rows" list: run browser/beaconbid.js again and save its whole result`);
+  return v;
+}
+function localParts(utc, zone) {
+  const ms = Date.parse(utc);
+  if (!utc || Number.isNaN(ms)) return { date: "", time: "" };
+  for (const tz of [clean(zone), DEFAULT_TZ]) {
+    try {
+      const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
+      return { date: localDay(ms, tz), time };
+    } catch {
+    }
+  }
+  return { date: "", time: "" };
+}
+function normalizeRow(r) {
+  const due = localParts(r.due_utc, r.due_zone);
+  return makeBid({
+    source: "beaconbid",
+    key: `beaconbid:${clean(r.id)}`,
+    id: clean(r.refnum),
+    title: clean(r.title),
+    agency: clean(r.agency),
+    status: "Open",
+    posted: "",
+    due: due.date,
+    due_time: due.time,
+    url: typeof r.url === "string" ? r.url.trim() : "",
+    place: "TX"
+  });
+}
+async function searchBeaconbid({ file, keywords, today, now = Date.now() }) {
+  if (!file) throw new BeaconbidError("it needs a capture file from the browser: pass --beaconbid-file FILE (see the skill for the steps)");
+  let text;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (e) {
+    throw new BeaconbidError(`cannot read the BeaconBid file ${file} (${e.code || "failed"})`);
+  }
+  const cap = parseCapture(text, `the BeaconBid file ${file}`);
+  const warnings = [];
+  const notes = [];
+  const captured = Date.parse(cap.fetched_at);
+  if (!Number.isNaN(captured)) {
+    notes.push(`beaconbid list was captured ${new Date(captured).toISOString().slice(0, 16).replace("T", " ")} UTC from ${cap.rows.length} Texas bid${cap.rows.length === 1 ? "" : "s"} (${Number.isFinite(cap.total_open) ? cap.total_open : "?"} open in all).`);
+    if (now - captured > STALE_DAYS * 864e5) warnings.push(`WARNING: beaconbid: the file was captured ${Math.floor((now - captured) / 864e5)} days ago, so it may be out of date. Run the browser step again.`);
+  }
+  if (cap.truncated) warnings.push("WARNING: beaconbid: the capture stopped before the end of BeaconBid's list, so some open bids are missing.");
+  const rows = [];
+  for (const r of cap.rows) {
+    if (!r || typeof r !== "object" || !clean(r.id) || !clean(r.title)) continue;
+    const matched = keywords.filter((k) => allWordsMatch(r.title, k));
+    if (!matched.length) continue;
+    const b = normalizeRow(r);
+    if (today && b.due && b.due < today) continue;
+    rows.push({ ...b, matched, matched_in: Object.fromEntries(matched.map((k) => [k, "title"])) });
+  }
+  return { rows, meta: { warnings, notes, per_keyword: {} } };
+}
+async function pingBeaconbid({ file }) {
+  if (!file) throw new BeaconbidError("no --beaconbid-file given");
+  let text;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (e) {
+    throw new BeaconbidError(`cannot read the BeaconBid file ${file} (${e.code || "failed"})`);
+  }
+  const cap = parseCapture(text, `the BeaconBid file ${file}`);
+  return `file read OK: ${cap.rows.length} Texas bid${cap.rows.length === 1 ? "" : "s"}${cap.fetched_at ? `, captured ${clean(cap.fetched_at)}` : ""} (this source never contacts BeaconBid itself)`;
+}
+
 // src/http.js
-var VERSION = "0.1.0";
+var VERSION = "0.2.0";
 var MAX_RETRY_AFTER_S = 60;
 var USER_AGENT = `gov-bids-cli/${VERSION} (read-only public bid check; +https://github.com/Agent-Everywhere/AE-external-skills)`;
 var HttpError = class extends Error {
@@ -543,7 +628,7 @@ async function pingBonfire({ http, orgs = DEFAULT_ORGS }) {
 }
 
 // src/profile.js
-import { readFile } from "node:fs/promises";
+import { readFile as readFile2 } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, resolve, sep } from "node:path";
@@ -601,7 +686,7 @@ async function loadProfile(arg) {
   }
   let text;
   try {
-    text = await readFile(path, "utf8");
+    text = await readFile2(path, "utf8");
   } catch (e) {
     throw new ProfileError(`cannot read the profile file ${arg} (${e.code || "failed"})`);
   }
@@ -639,12 +724,13 @@ function applyProfile(rows, profile) {
 }
 
 // src/sources.js
-var SOURCE_NAMES = ["esbd", "sam", "bonfire"];
-async function gather({ https, sources = SOURCE_NAMES, keywords, since, stateCode = "TX", orgs = DEFAULT_ORGS, today, sleep, exclude = [], agencies = [], excludeAgencies = [], hideUnknown = false, profile = null }) {
+var SOURCE_NAMES = ["esbd", "sam", "bonfire", "beaconbid"];
+async function gather({ https, sources = SOURCE_NAMES, keywords, since, stateCode = "TX", orgs = DEFAULT_ORGS, today, sleep, exclude = [], agencies = [], excludeAgencies = [], hideUnknown = false, profile = null, beaconbidFile = "", now = Date.now() }) {
   const jobs = {
     esbd: () => searchEsbd({ http: https.esbd, keywords, since }),
     sam: () => searchSam({ http: https.sam, keywords, since, stateCode, today }),
-    bonfire: () => searchBonfire({ http: https.bonfire, keywords, orgs, sleep })
+    bonfire: () => searchBonfire({ http: https.bonfire, keywords, orgs, sleep }),
+    beaconbid: () => searchBeaconbid({ file: beaconbidFile, keywords, today, now })
   };
   const settled = await Promise.all(sources.map(async (name) => {
     try {
@@ -857,7 +943,7 @@ async function postToTeams({ url, payload, fetchImpl = globalThis.fetch, timeout
 }
 
 // src/watch.js
-import { mkdir, readFile as readFile2, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile as readFile3, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 var STATE_VERSION = 1;
 var KEEP_DAYS = 120;
@@ -867,7 +953,7 @@ var plain = (e) => e && e.code ? `${e.code}` : "failed";
 async function loadState(path) {
   let text;
   try {
-    text = await readFile2(path, "utf8");
+    text = await readFile3(path, "utf8");
   } catch (e) {
     if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
     throw new StateError(`cannot read the state file ${path} (${plain(e)})`);
@@ -945,11 +1031,12 @@ function closingSoon(rows, today, days = 7) {
 var HELP = `gov-bids ${VERSION}: check public government bid boards for new bids. Read-only, no login.
 
 Sources (all public): esbd = Texas state agencies and many local agencies (Texas ESBD); sam = federal (SAM.gov);
-bonfire = cities, counties and transit agencies on Bonfire portals.
+bonfire = cities, counties and transit agencies on Bonfire portals;
+beaconbid = City of Houston and other agencies on BeaconBid (needs --beaconbid-file, saved from a real browser; see the skill).
 
 Usage:
-  gov-bids search  --profile FILE | --keywords "diesel,fleet maintenance" [--sources esbd,sam,bonfire] [--state-code TX] [--since YYYY-MM-DD] [--limit N] [--json]
-  gov-bids watch   --profile FILE | --keywords "diesel,fleet maintenance" [--state FILE] [--json] [--teams-webhook URL] [--always]
+  gov-bids search  --profile FILE | --keywords "diesel,fleet maintenance" [--sources esbd,sam,bonfire,beaconbid] [--state-code TX] [--since YYYY-MM-DD] [--beaconbid-file FILE] [--limit N] [--json]
+  gov-bids watch   --profile FILE | --keywords "diesel,fleet maintenance" [--state FILE] [--beaconbid-file FILE] [--json] [--teams-webhook URL] [--always]
   gov-bids notify-teams --keywords "..." --webhook URL [--state FILE] [--always] [--dry-run]
   gov-bids notify-teams --webhook URL --test
   gov-bids doctor [--sources ...]
@@ -960,11 +1047,13 @@ Options:
                         as heavy-truck-repair). Every bid gets a tier: core or adjacent (partner/sub or confirm capability);
                         bids that hit only exclude terms are dropped. With --keywords, those words are added as core.
   --exclude LIST        drop bids whose title contains any of these words
-  --sources LIST        ${SOURCE_NAMES.join(" | ")} (default: all)
+  --sources LIST        ${SOURCE_NAMES.join(" | ")} (default: esbd, sam, bonfire, plus beaconbid when --beaconbid-file is given)
   --state-code XX       federal bids: keep only this place-of-performance state (default TX); a federal bid that states
                         no place of performance is kept and flagged "location not stated"
   --hide-unknown-location   drop the federal bids flagged "location not stated" / "state not stated"
   --bonfire-orgs LIST   Bonfire portal names (default: ${DEFAULT_ORGS.join(",")})
+  --beaconbid-file FILE the JSON that browser/beaconbid.js returned on a BeaconBid page (BeaconBid blocks the CLI itself); its bids
+                        are matched, tiered and watched like the other sources. Ignored if --sources leaves out beaconbid
   --tz ZONE             time zone that decides what "today" is for past-due, closing-soon and ordering (default ${DEFAULT_TZ})
   --since YYYY-MM-DD    only bids posted on or after this date (Bonfire lists no posting date, so it is not narrowed)
   --limit N             search only: show at most N rows (default 50; 0 = all)
@@ -978,7 +1067,7 @@ Options:
   --dry-run             watch/notify-teams: print the Teams message, post nothing, save no state
   --json                machine-readable output
 `;
-var VALUE_FLAGS = /* @__PURE__ */ new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "tz", "limit", "agency", "exclude-agency", "bonfire-orgs", "state", "teams-webhook", "webhook"]);
+var VALUE_FLAGS = /* @__PURE__ */ new Set(["keywords", "profile", "exclude", "sources", "state-code", "since", "tz", "limit", "agency", "exclude-agency", "bonfire-orgs", "beaconbid-file", "state", "teams-webhook", "webhook"]);
 var BOOL_FLAGS = /* @__PURE__ */ new Set(["json", "always", "dry-run", "test", "help", "version", "hide-unknown-location"]);
 var UsageError = class extends Error {
 };
@@ -1034,7 +1123,7 @@ function validateSince(since) {
   if (since !== void 0 && !/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new UsageError("--since must look like YYYY-MM-DD");
 }
 function pickSources(flags) {
-  if (flags.sources === void 0) return [...SOURCE_NAMES];
+  if (flags.sources === void 0) return SOURCE_NAMES.filter((s) => s !== "beaconbid" || flags["beaconbid-file"] !== void 0);
   const list2 = [...new Set(splitList(flags.sources).map((s) => s.toLowerCase()))];
   if (!list2.length) throw new UsageError(`--sources needs at least one of ${SOURCE_NAMES.join(", ")}`);
   for (const s of list2) if (!SOURCE_NAMES.includes(s)) throw new UsageError(`unknown source "${safe(s)}"; use ${SOURCE_NAMES.join(", ")}`);
@@ -1091,7 +1180,7 @@ async function main(argv, io = {}) {
     if (cmd === "doctor") {
       const sources = pickSources(flags);
       const orgs = pickOrgs(flags);
-      const pings = { esbd: () => pingEsbd({ http: https.esbd }), sam: () => pingSam({ http: https.sam }), bonfire: () => pingBonfire({ http: https.bonfire, orgs }) };
+      const pings = { esbd: () => pingEsbd({ http: https.esbd }), sam: () => pingSam({ http: https.sam }), bonfire: () => pingBonfire({ http: https.bonfire, orgs }), beaconbid: () => pingBeaconbid({ file: flags["beaconbid-file"] }) };
       const results = await Promise.all(sources.map(async (s) => {
         try {
           return { s, ok: true, text: await pings[s]() };
@@ -1115,7 +1204,7 @@ async function main(argv, io = {}) {
       const limit = flags.limit === void 0 ? 50 : Number(flags.limit);
       if (!Number.isInteger(limit) || limit < 0) throw new UsageError("--limit must be a whole number (0 = no limit)");
       const sources = pickSources(flags);
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile, beaconbidFile: flags["beaconbid-file"], now: now() });
       const total = g.rows.length;
       const rows = limit && total > limit ? g.rows.slice(0, limit) : g.rows;
       if (!g.answered.length) {
@@ -1150,7 +1239,7 @@ ${g.warnings.join("\n")}
       const dry = !!flags["dry-run"];
       const prev = await loadState(statePath);
       if (!dry) await ensureWritable(statePath);
-      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile });
+      const g = await gather({ https, sources, keywords, since: flags.since, stateCode: pickStateCode(flags), orgs: pickOrgs(flags), today: pickToday(flags, now()), sleep, exclude: splitList(flags.exclude), agencies: splitList(flags.agency), excludeAgencies: splitList(flags["exclude-agency"]), hideUnknown: !!flags["hide-unknown-location"], profile, beaconbidFile: flags["beaconbid-file"], now: now() });
       if (!g.answered.length) {
         stderr(`gov-bids: no source answered, so nothing was checked and no state was saved:
 ${g.warnings.join("\n")}
@@ -1215,7 +1304,7 @@ ${g.warnings.join("\n")}
 `);
       return 2;
     }
-    if (e instanceof EsbdError || e instanceof SamError || e instanceof BonfireError || e instanceof HttpError || e instanceof StateError || e instanceof TeamsError) {
+    if (e instanceof EsbdError || e instanceof SamError || e instanceof BonfireError || e instanceof BeaconbidError || e instanceof HttpError || e instanceof StateError || e instanceof TeamsError) {
       stderr(`gov-bids: ${e.message}
 `);
       return 1;

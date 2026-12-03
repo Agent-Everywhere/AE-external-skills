@@ -2,7 +2,7 @@
 // every request, and retries with backoff on 429/5xx, timeouts, network errors and empty/non-JSON bodies. Anything else
 // non-200 is a clear error. Redirects are never followed.
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 export const MAX_RETRY_AFTER_S = 60; // a longer Retry-After is not waited out: that source fails with a warning instead
 export const USER_AGENT = `gov-bids-cli/${VERSION} (read-only public bid check; +https://github.com/Agent-Everywhere/AE-external-skills)`;
 

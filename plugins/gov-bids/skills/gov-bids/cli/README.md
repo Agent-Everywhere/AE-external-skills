@@ -2,13 +2,14 @@
 
 Read-only CLI that checks public government bid boards for open bids matching keywords and reports only new ones on
 repeat runs: federal (SAM.gov), Texas state and local agencies (the ESBD on txsmartbuy.gov), and city, county and
-transit portals on Bonfire. Single-file bundle: `dist/gov-bids.mjs` (Node 20+, no install, no dependencies).
+transit portals on Bonfire, plus City of Houston and other BeaconBid agencies from a file saved in a real browser. Single-file bundle: `dist/gov-bids.mjs` (Node 20+, no install, no dependencies).
 Unofficial; not affiliated with any of those sites.
 
 ```sh
 node dist/gov-bids.mjs doctor
 node dist/gov-bids.mjs search --keywords "generator,fleet maintenance,diesel" --limit 10
 node dist/gov-bids.mjs watch --keywords "janitorial,HVAC" --state ./state.json
+node dist/gov-bids.mjs search --profile heavy-truck-repair --beaconbid-file ~/.gov-bids/beaconbid.json   # BeaconBid: see below
 node dist/gov-bids.mjs notify-teams --keywords "janitorial,HVAC" --state ./state.json   # needs GOV_BIDS_TEAMS_WEBHOOK or --webhook
 ```
 
@@ -92,6 +93,33 @@ mesquiteisd, galvestoncountytx, fortbendcountytx, txdot. At one call per 7 secon
 alone (about 84 s of waiting between calls plus the replies). Add others with `--bonfire-orgs`; a portal that does not exist
 fails to resolve and is skipped with a warning.
 
+### beaconbid
+
+BeaconBid (City of Houston, City of Port Arthur, Dallas ISD and about 15 other Texas agencies) sits behind an AWS WAF bot check:
+a plain `curl` gets the WAF page. So the CLI never calls it (the bundle holds no BeaconBid address). The agent opens a BeaconBid page in its built-in browser and runs `../browser/beaconbid.js` there. That
+snippet, from the page's own origin, POSTs the site's list query and returns JSON text:
+
+```
+POST /api/gql?operation=L   content-type: application/json
+{"operationName":"L","query":"query L($status:String,$start:Int,$pageSize:Int){solicitations(status:$status,start:$start,pageSize:$pageSize){total data{id refnum title dueDate type agency{name tag location{region{abbr}}}}}}","variables":{"status":"open","start":0,"pageSize":200}}
+```
+
+Reply: `data.solicitations.total` and `data.solicitations.data[]`; `dueDate` is `{utcDate, specifiedZone}` or null. The snippet pages with
+`start` until `total` is reached (at most 20 pages; `truncated: true` is set if it stops early), keeps agencies whose
+`location.region.abbr` is `TX` (a constant at the top), and returns
+`{source:"beaconbid", fetched_at, total_open, rows:[{id, refnum, title, agency, agency_tag, due_utc, due_zone, type, url}]}`.
+The bid `url` is `https://www.beaconbid.com/solicitations/<agency.tag>/<id>`; that pattern is **unverified**.
+
+`--beaconbid-file FILE` (search, watch, doctor) reads that JSON, or that JSON encoded as a string (browser tools often return a quoted
+string). Each row becomes a bid with source `beaconbid`, key `beaconbid:<id>`, id = `refnum`, `posted` empty, and `due`/`due_time` = the local
+date and time in `due_zone` (America/Chicago if missing or unknown). A null due date is kept and shown as "due date not listed". Then it
+goes through the same path as every other source: keyword match on the title (`--keywords`, or the profile's search words), profile tier,
+past-due drop (a due date before today in `--tz`), `--exclude`, `--agency`, `--exclude-agency`, sorting, and watch state. The file is
+read once per run. It is only used when beaconbid is among the sources: by default that means when `--beaconbid-file` is given; a
+`--sources` list that leaves beaconbid out ignores it. A missing, unreadable or malformed file is a `WARNING: beaconbid did not answer`
+line and the source is not in `sources_answered`; if it is the only source, the run exits 1. A file captured more than 2 days ago, or a
+truncated capture, adds a warning. In `watch`, `beaconbid` is its own unit for first checks.
+
 ## Time zone and waiting limits
 
 Due dates are local dates, so "today" (past-due filter, closing in 7 days, Teams ordering) is the date in `--tz` (default
@@ -110,8 +138,8 @@ seen.
 
 ## State file
 
-`watch` keeps `{ "version": 1, "updated": "YYYY-MM-DD", "sources": ["bonfire","esbd","sam"], "seen": { "<key>": { "source", "id", "title", "due", "first_seen" } } }`.
-Keys are per source: `esbd:<internalid>`, `sam:<notice id>`, `bonfire:<portal>:<ProjectID>`. A bid is "new" the first time its key
+`watch` keeps `{ "version": 1, "updated": "YYYY-MM-DD", "sources": ["beaconbid","bonfire","esbd","sam"], "seen": { "<key>": { "source", "id", "title", "due", "first_seen" } } }`.
+Keys are per source: `esbd:<internalid>`, `sam:<notice id>`, `bonfire:<portal>:<ProjectID>`, `beaconbid:<id>`. A bid is "new" the first time its key
 is not in `seen`. `sources` lists the sources, and each Bonfire portal (`bonfire:<portal>`), that have answered at least once; one missing from it gets its
 own first check: its open list is shown once, recorded as seen, and not posted to Teams as new. (A state file that lists `bonfire` but
 no portals counts the portals that answer as already known.)

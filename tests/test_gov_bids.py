@@ -36,7 +36,7 @@ class GovBids(unittest.TestCase):
         self.assertEqual(entry["skills"], ["./skills/gov-bids"])
         self.assertEqual(entry["category"], "sales")
         self.assertEqual(plugin["name"], "gov-bids")
-        self.assertEqual({entry["version"], plugin["version"], skill["version"], json.loads((CLI / "package.json").read_text())["version"]}, {"0.1.0"})
+        self.assertEqual({entry["version"], plugin["version"], skill["version"], json.loads((CLI / "package.json").read_text())["version"]}, {"0.2.0"})
         self.assertEqual(skill["runtimes"], [])
         self.assertRegex((SKILL / "SKILL.md").read_text(), r"(?m)^name: gov-bids$")
 
@@ -49,7 +49,7 @@ class GovBids(unittest.TestCase):
     def test_the_committed_bundle_runs_and_talks_to_one_host(self):
         out = subprocess.run(["node", str(BUNDLE), "--version"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual(out.stdout.strip(), "0.1.0")
+        self.assertEqual(out.stdout.strip(), "0.2.0")
         text = BUNDLE.read_text()
         for host in ("www.txsmartbuy.gov", "ESBD.Service.ss", "https://sam.gov", ".bonfirehub.com/PublicPortal/getOpenPublicOpportunitiesSectionData"):
             self.assertIn(host, text)
@@ -84,11 +84,12 @@ class GovBids(unittest.TestCase):
     def test_plugin_zip_builds_and_ships_the_bundle_without_tests(self):
         if not shutil.which("zip"):
             self.skipTest("zip not installed")
-        proc = subprocess.run(["bash", str(ROOT / "scripts" / "build-plugin-zip.sh"), "gov-bids", "0.1.0"], capture_output=True, text=True, cwd=ROOT)
+        proc = subprocess.run(["bash", str(ROOT / "scripts" / "build-plugin-zip.sh"), "gov-bids", "0.2.0"], capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         listing = subprocess.run(["unzip", "-Z1", str(ROOT / "dist" / "gov-bids.zip")], capture_output=True, text=True).stdout
         self.assertIn("skills/gov-bids/cli/dist/gov-bids.mjs", listing)
         self.assertIn("skills/gov-bids/SKILL.md", listing)
+        self.assertIn("skills/gov-bids/browser/beaconbid.js", listing)
         self.assertNotIn("/tests/", listing)
 
 

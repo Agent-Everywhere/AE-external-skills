@@ -3,21 +3,23 @@
 import { searchEsbd } from "./esbd.js";
 import { searchSam } from "./sam.js";
 import { DEFAULT_ORGS, searchBonfire } from "./bonfire.js";
+import { searchBeaconbid } from "./beaconbid.js";
 import { has } from "./util.js";
 import { applyProfile } from "./profile.js";
 
-export const SOURCE_NAMES = ["esbd", "sam", "bonfire"];
+export const SOURCE_NAMES = ["esbd", "sam", "bonfire", "beaconbid"];
 
 /**
  * @param {object} o
- * @param {{esbd:object, sam:object, bonfire:object}} o.https  one paced http client per source
+ * @param {{esbd:object, sam:object, bonfire:object}} o.https  one paced http client per source (beaconbid has none: it reads `beaconbidFile`)
  * @returns {{rows:object[], sources:object, warnings:string[], notes:string[]}}
  */
-export async function gather({ https, sources = SOURCE_NAMES, keywords, since, stateCode = "TX", orgs = DEFAULT_ORGS, today, sleep, exclude = [], agencies = [], excludeAgencies = [], hideUnknown = false, profile = null }) {
+export async function gather({ https, sources = SOURCE_NAMES, keywords, since, stateCode = "TX", orgs = DEFAULT_ORGS, today, sleep, exclude = [], agencies = [], excludeAgencies = [], hideUnknown = false, profile = null, beaconbidFile = "", now = Date.now() }) {
   const jobs = {
     esbd: () => searchEsbd({ http: https.esbd, keywords, since }),
     sam: () => searchSam({ http: https.sam, keywords, since, stateCode, today }),
     bonfire: () => searchBonfire({ http: https.bonfire, keywords, orgs, sleep }),
+    beaconbid: () => searchBeaconbid({ file: beaconbidFile, keywords, today, now }),
   };
   // Different hosts, so the sources run side by side; each keeps its own pacing.
   const settled = await Promise.all(sources.map(async (name) => {
