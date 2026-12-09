@@ -191,9 +191,8 @@ the reviewed, ranked list. Never hand back the raw scan output.
     withdrawn simply drops out of `new` rather than appearing as a status change. Use `--include-closed` if the user
     wants those transitions reported.
 - Each row also carries `work_on_floor`, the existing and proposed dwelling units, `portal_url` (the public DOB NOW
-  portal, where you search by address or BIN) and `equipment`, which is always null for now. Equipment unit counts
-  (for example how many PTACs) live only in the portal's Equipment Specification Table, not in open data; TODO, not
-  built.
+  portal, where you search by address or BIN) and `equipment`, which is always null in the script output (see "Equipment counts" for the browser step). Equipment unit counts
+  (for example how many PTACs) live only in the portal's Equipment Specification Table, not in open data.
 - A scan takes about a minute: the public API is slow and the CLI pages and retries politely (a short pause between
   requests, backoff on errors, a plain `nyc-dob-mechanical-filings/0.2` User-Agent). An optional free app token in the
   `NYC_OPEN_DATA_APP_TOKEN` environment variable raises the API's rate limit; it is not required.
@@ -240,6 +239,26 @@ applicant's name, title, license, firm and address, the owner and the filing rep
 lists their BINs and asks for one. This is the same second step the rep does by hand in the DOB NOW portal. Also give
 the user the public portal link to click and search by the address or BIN:
 `https://a810-dobnow.nyc.gov/publish/Index.html#!/` (the skill never opens it for you).
+
+## Equipment counts (optional, in the user's own browser)
+
+Unit counts and capacity (for example "PTAC-TYP-1 x 58", total heating and cooling BTU/hr) are only on the DOB NOW
+public portal, in each mechanical filing's Equipment Specification Table. Open data does not carry them, and the
+portal blocks scripts. Get them only for the few jobs the user picks, and only through a browser the user already
+has open to you (Claude in Chrome, the built-in browser, or similar), by clicking the same way a person would:
+
+1. Open https://a810-dobnow.nyc.gov/publish/Index.html and use **Search by address** (house number, street,
+   borough) from the row.
+2. Open **BUILD: Job Filings**. Filter the grid by the job number (the row's base job, e.g. M01320833) and pick the
+   filing whose work type is **MS** (mechanical systems); the latest MS filing (S1, P2...) is the one to read.
+3. Open that filing (double-click the row or its view icon) and go to **Scope of Work > Mechanical Systems Scope of
+   Work > Equipment Specification Table**. Read each row's subcategory, item name and number of units, and the
+   heating and cooling input-capacity totals below it.
+4. Add the totals to your summary for that job (for example "58 PTACs across 5 types, 1.0M BTU/hr heating").
+
+Do not call the portal's internal API, copy its tokens, or fetch it from a script; do not run more than a handful of
+look-ups at a time. If the page will not load, asks for a login, or shows a challenge, stop and give the user the
+link to open it themselves. If no browser is available, say so and give the link.
 
 ## Who is behind an owner LLC
 
