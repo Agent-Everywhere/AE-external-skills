@@ -24,12 +24,59 @@ export function resolveAgent(roster, ref, { strict = false } = {}) {
     const pref = roster.filter((a) => a.id.toLowerCase().startsWith(r.toLowerCase()));
     if (pref.length === 1) return pref[0];
     if (pref.length > 1) throw new UsageError(`Id prefix "${r}" matches ${pref.length} agents; use more characters.`);
-    if (UUID_RE.test(r)) throw new UsageError(`No agent with id ${r}.`);
+    if (UUID_RE.test(r)) throw notFound(new UsageError(`No agent with id ${r}.`));
   }
   const partial = roster.filter((a) => (a.name ?? "").toLowerCase().includes(r.toLowerCase()));
   if (partial.length === 1) return partial[0];
   if (partial.length > 1) throw new UsageError(`"${r}" matches ${partial.length} agents: ${partial.map((a) => `${a.name} (${a.id.slice(0, 8)})`).join(", ")}`);
-  throw new UsageError(`No agent matches "${r}".`);
+  throw notFound(new UsageError(`No agent matches "${r}".`));
+}
+
+/** Mark a "nothing matched" error so callers can tell it from an ambiguity error and try another roster. */
+function notFound(err) {
+  err.notFound = true;
+  return err;
+}
+
+/**
+ * Resolve a ref against the control-plane agent list (ListGrokBotAgents rows). Full agent UUID (agentId/legacyAgentId) or
+ * exact name (ci) only; no prefix or partial matching. Newly created temporal agents appear here before (or without ever)
+ * appearing in the host gateway roster. Returns { id, name, controlPlane: true } or null when nothing matches.
+ */
+export function resolveControlPlaneAgent(cpAgents, ref) {
+  const r = String(ref ?? "").trim();
+  if (!r) throw new UsageError("Empty agent reference.");
+  const idOf = (a) => a.agentId || a.legacyAgentId || null;
+  const lower = r.toLowerCase();
+  const byId = UUID_RE.test(r) ? cpAgents.filter((a) => [a.agentId, a.legacyAgentId].some((x) => typeof x === "string" && x.toLowerCase() === lower)) : [];
+  const exact = byId.length ? byId : cpAgents.filter((a) => idOf(a) && (a.name ?? "").toLowerCase() === lower);
+  const ids = [...new Set(exact.map(idOf))];
+  if (ids.length === 0) return null;
+  if (ids.length > 1) throw new UsageError(`Name "${r}" matches ${ids.length} agents on the control plane (${ids.map((i) => i.slice(0, 8)).join(", ")}); use an id.`);
+  return { id: ids[0], name: exact[0].name ?? null, controlPlane: true };
+}
+
+/**
+ * Decode one ListGrokBotTranscriptEntries row (body is base64 JSON) into the flat entry shape the transcript printers read:
+ * the decoded body plus seq/entryId and createdAt (from the body's timestampMs). Undecodable rows keep their envelope.
+ */
+export function decodeTranscriptEntry(e) {
+  let body = null;
+  if (typeof e?.body === "string" && e.body) {
+    try {
+      body = JSON.parse(Buffer.from(e.body, "base64").toString("utf8"));
+    } catch {
+      body = null;
+    }
+  }
+  const base = body && typeof body === "object" ? body : { kind: e?.entryKind };
+  const ts = Number(base.timestampMs);
+  return { ...base, seq: e?.seq !== undefined ? Number(e.seq) : base.seq, entryId: e?.entryId ?? base.id, ...(Number.isFinite(ts) && ts > 0 && base.createdAt === undefined ? { createdAt: ts } : {}) };
+}
+
+/** An agent-authored reply on the control-plane transcript (the user's own prompt is kind "message", role "user"). */
+export function isAgentReplyEntry(e) {
+  return (e?.kind ?? e?.entryKind) === "send-message";
 }
 
 export function resolveMany(roster, refs, opts = {}) {

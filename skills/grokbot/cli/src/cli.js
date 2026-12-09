@@ -6,9 +6,9 @@ import { Gateway, normalizeAutoReview, sectionsKey, userSections } from "./gatew
 import * as local from "./local.js";
 import { deleteRoutine, exportRoutines, listRoutines, matchAgents, resumeGuard, setRoutineSlackWorkspace, toggleRoutine } from "./routines.js";
 import { enumName, installBaseline, mapLimit, parseAllowlist, summarizeSlackOutcome, unionAppWorkspaces, waitForSlackWorkspace } from "./slack.js";
-import { exportAgents, exportTranscripts, formatUsage, summarizeUsage } from "./backup.js";
+import { exportAgents, exportTranscripts, fetchTranscript, formatUsage, summarizeUsage } from "./backup.js";
 import { UsageError, pluralize, printJson, relTime, shortId, table } from "./output.js";
-import { agentState, filterAgents, parseDuration, resolveAgent, resolveMany, sortAgents } from "./agents.js";
+import { agentState, decodeTranscriptEntry, filterAgents, isAgentReplyEntry, parseDuration, resolveAgent, resolveControlPlaneAgent, resolveMany, sortAgents } from "./agents.js";
 import * as S from "./sections.js";
 import { boxGatewaySession, describeSessionSources, jwtClaims, loadCursorAuth, loadGatewayDescriptor, redact, resolveGatewaySession } from "./session.js";
 import { createHash } from "node:crypto";
@@ -261,6 +261,79 @@ export async function confirmDestructive(cmd, rows, o, { verb, noun = "agent", r
     throw err;
   }
   return true;
+}
+
+/**
+ * Resolve a send/tail target. The host gateway roster first (unchanged behaviour); when it has no such agent and the
+ * operator policy has a Cursor sign-in, fall back to the control-plane agent list (full UUID or exact name), because a
+ * freshly created temporal agent (`agents create`) is not necessarily in the host roster. Returns { agent, cp } where cp
+ * is the Cursor client when the agent came from the control plane (null for host-roster agents).
+ */
+async function resolveSendTarget(opts, gw, ref) {
+  try {
+    return { agent: resolveAgent(await gw.listAgents({ fresh: true }), ref), cp: null };
+  } catch (e) {
+    if (!(e instanceof UsageError) || !e.notFound) throw e;
+    const c = controlPlaneClient(opts); // null under the agent policy or without a Cursor sign-in
+    if (!c) throw e;
+    let listed;
+    try {
+      listed = await c.listAgents();
+    } catch (le) {
+      process.stderr.write(`grokbot: note: control-plane agent list failed (${redact(le.message)}); no fallback for "${ref}"\n`);
+      throw e;
+    }
+    const hit = resolveControlPlaneAgent(listed.agents, ref);
+    if (!hit) throw e;
+    return { agent: hit, cp: c };
+  }
+}
+
+let _waitTiming = { pollMs: 2000, settleMs: 8000 };
+/** Test hook: override the control-plane `send --wait` poll interval and settle window in ms (null resets). */
+export function setWaitTimingForTests(t) {
+  _waitTiming = t ?? { pollMs: 2000, settleMs: 8000 };
+}
+/** Newest-first control-plane page, decoded and ascending by seq. */
+async function controlPlaneTail(c, agentId, limit) {
+  return (await c.listTranscriptEntries(agentId, { limit })).map(decodeTranscriptEntry).sort((x, y) => x.seq - y.seq);
+}
+/**
+ * True when the host gateway has no transcript for this agent but the control plane may: a server-hosted (temporal) agent's
+ * turns live on the control plane, and the host mirror's transcript for it is empty. Needs a Cursor client (operator policy).
+ */
+async function hostTranscriptEmpty(gw, agentId) {
+  try {
+    return tailEntries(await gw.transcriptTail(agentId, 1)).length === 0;
+  } catch {
+    return false;
+  }
+}
+/**
+ * `send --wait` for an agent whose turns live on the control plane: poll ListGrokBotTranscriptEntries until the agent has
+ * replied after our message and then gone quiet for `settleMs` (the control plane exposes no running flag), or the deadline.
+ * Our message is found by its clientNonce, which the control plane sets to the SendGrokBotUserMessage messageId. Returns the
+ * decoded entries from our message onward, ascending, and whether a reply arrived.
+ */
+async function waitForControlPlaneReply(c, agentId, { messageId, deadline }) {
+  const { pollMs, settleMs } = _waitTiming;
+  let entries = [];
+  let lastSeq = -1;
+  let lastChange = Date.now();
+  while (Date.now() < deadline) {
+    await sleep(pollMs);
+    const page = await controlPlaneTail(c, agentId, WAIT_TRANSCRIPT_WINDOW);
+    const anchor = page.find((e) => e.clientNonce === messageId);
+    if (!anchor) continue; // our message is not on the transcript yet
+    entries = page.filter((e) => e.seq >= anchor.seq);
+    const top = entries[entries.length - 1].seq;
+    if (top !== lastSeq) {
+      lastSeq = top;
+      lastChange = Date.now();
+    }
+    if (entries.some(isAgentReplyEntry) && Date.now() - lastChange >= settleMs) return { entries, replied: true };
+  }
+  return { entries, replied: entries.some(isAgentReplyEntry) };
 }
 
 /** How many transcript entries `send --wait` scans for the reply (a long turn can emit many tool entries). */
@@ -763,11 +836,17 @@ export function buildProgram() {
       const timeoutSec = Number(o.timeout);
       if (o.wait && !(Number.isFinite(timeoutSec) && timeoutSec > 0)) throw new UsageError(`--timeout must be a positive number of seconds (got "${o.timeout}").`);
       const gw = await gateway(opts);
-      const a = resolveAgent(await gw.listAgents({ fresh: true }), ref);
+      const { agent: a, cp } = await resolveSendTarget(opts, gw, ref);
       const prompt = promptParts.join(" ");
-      const r = await sendMessage(opts, gw, a, prompt, { replyToId: o.replyTo });
+      const r = await sendMessage(opts, gw, a, prompt, { replyToId: o.replyTo }, cp ? { cursorClient: cp } : {});
       if (!o.wait) return out(cmd, r, `sent to ${a.name} (${shortId(a.id)}) via ${r.via} ${r.via === "control-plane" ? `dispatched=${r.dispatched} mode=${r.mode ?? "?"}` : `accepted=${r?.accepted ?? "?"}`} id=${r.clientNonce ?? r.messageId}\n`);
       const deadline = Date.now() + timeoutSec * 1000;
+      const cpc = cp ?? (resolvePolicy() !== "agent" && r.via === "control-plane" && (await hostTranscriptEmpty(gw, a.id)) ? controlPlaneClient(opts) : null);
+      if (cpc) {
+        const w = await waitForControlPlaneReply(cpc, a.id, { messageId: r.messageId, deadline });
+        if (!w.replied) process.stderr.write(`grokbot: note: no reply from ${a.name} (${shortId(a.id)}) within ${timeoutSec}s; printing what the transcript has so far\n`);
+        return out(cmd, { sent: r, tail: w.entries }, w.entries.map(formatEntry).join("\n") + "\n");
+      }
       let sawRunning = false;
       while (Date.now() < deadline) {
         await sleep(1500);
@@ -792,9 +871,24 @@ export function buildProgram() {
     .option("-n, --limit <n>", "entries", "30")
     .option("--raw", "print raw entries")
     .action(async (ref, o, cmd) => {
-      const gw = await gateway(cmd.optsWithGlobals());
-      const a = resolveAgent(await gw.listAgents({ fresh: true }), ref);
-      const data = await gw.transcriptTail(a.id, Number(o.limit));
+      const opts = cmd.optsWithGlobals();
+      const gw = await gateway(opts);
+      const { agent: a, cp } = await resolveSendTarget(opts, gw, ref);
+      // Control-plane-only agent: the host has no transcript for it, so read ListGrokBotTranscriptEntries (newest first -> ascending).
+      const limit = Number(o.limit);
+      let data = cp ? { entries: await controlPlaneTail(cp, a.id, limit) } : await gw.transcriptTail(a.id, limit);
+      if (!cp && tailEntries(data).length === 0) {
+        // A server-hosted agent in the host roster has no host transcript; its turns are on the control plane.
+        const c = controlPlaneClient(opts);
+        if (c) {
+          try {
+            const entries = await controlPlaneTail(c, a.id, limit);
+            if (entries.length) data = { entries };
+          } catch (e) {
+            process.stderr.write(`grokbot: note: control-plane transcript read failed (${redact(e.message)}); showing the (empty) host transcript\n`);
+          }
+        }
+      }
       const entries = tailEntries(data);
       if (o.raw || globalOpts(cmd).json) return printJson(data);
       process.stdout.write(`# ${a.name} (${shortId(a.id)}) — ${entries.length} entries\n` + entries.map(formatEntry).join("\n") + "\n");
