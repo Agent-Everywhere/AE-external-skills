@@ -1,6 +1,6 @@
 {
   "name": "grokbot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Operate Cursor's Grok Bot desktop app from the terminal: agents, sections, pins, transcripts, host gateway, Cursor RPC, and Electron CDP.",
   "type": "module",
   "private": true,

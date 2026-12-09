@@ -3895,6 +3895,28 @@ var CursorClient = class {
     const r = await this.rpc("SendGrokBotUserMessage", body);
     return { ...r, messageId, sentAtMs };
   }
+  // WRITE: creates an agent through the control plane (CreateGrokBotTemporalAgent). The host gateway's `createAgent` answers
+  // 500 "[permission_denied] A Sand box session is not permitted on this endpoint" to a Mac-side caller. The client mints the
+  // agent UUID (the id used by the roster, send and delete); the reply's `agent.id` is a separate numeric server id.
+  // introductionSuppressed = isIntroductionSuppressed || !isKickstartRequested (the app's own mapping).
+  async createAgent({ name, description = "", title = "", purpose, language, avatarShape = "", avatarColor = "", avatarDataUrl, isIntroductionSuppressed, isKickstartRequested, agentId = randomUUID() } = {}) {
+    const body = {
+      agentId,
+      name,
+      description,
+      title,
+      avatarShape,
+      avatarColor,
+      harness: "TEMPORAL",
+      kickstartRequested: Boolean(isKickstartRequested),
+      introductionSuppressed: Boolean(isIntroductionSuppressed) || !isKickstartRequested
+    };
+    if (purpose !== void 0) body.purpose = purpose;
+    if (language !== void 0) body.language = language;
+    if (avatarDataUrl !== void 0) body.avatarDataUrl = avatarDataUrl;
+    const r = await this.rpc("CreateGrokBotTemporalAgent", body);
+    return { id: agentId, agentId, serverId: r?.agent?.id, ...r };
+  }
   runtimeCapabilities() {
     return this.rpc("GetGrokBotRuntimeCapabilities", {});
   }
@@ -4401,7 +4423,10 @@ var Gateway = class {
     }
     if (!res.ok) {
       const detail = data?.message ?? data?.error ?? data?.raw ?? res.statusText;
-      throw new GatewayError(`${command} failed: ${res.status} ${String(detail).slice(0, 400)}`, { status: res.status, command, data });
+      let msg2 = `${command} failed: ${res.status} ${String(detail).slice(0, 400)}`;
+      if (/Sand box session (is not permitted|may not make this request)/i.test(String(detail))) msg2 += `
+The host refuses this call from a non-box session; the Mac operator path uses the Cursor control plane (sign in to Grok Bot; \`grokbot agents create\`/\`send\`/\`delete\` use it).`;
+      throw new GatewayError(msg2, { status: res.status, command, data });
     }
     return data;
   }
@@ -5782,7 +5807,7 @@ function enforce(cmd, argv, env = process.env) {
 }
 
 // src/cli.js
-var VERSION = "0.1.0";
+var VERSION = "0.1.1";
 var _gw = null;
 async function gateway(opts) {
   if (_gw) return _gw;
@@ -6189,9 +6214,12 @@ ${running.map((a) => `  running: ${a.name} (${shortId(a.id)})`).join("\n")}${run
     out(cmd, r, () => JSON.stringify(r, null, 2) + "\n");
   });
   agents.command("create <name>").description("Create a new agent (chat)").option("-d, --description <text>", "instructions / description", "").option("--title <text>").option("--purpose <text>").option("--shape <shape>", "avatar shape").option("--color <color>", "avatar color").option("--section <ref>", "put the new agent into this section").option("--no-intro", "suppress the introduction message").option("--kickstart", "ask the agent to start working immediately").action(async (name, o, cmd) => {
-    const gw = await gateway(cmd.optsWithGlobals());
+    const opts = cmd.optsWithGlobals();
+    const gw = await gateway(opts);
     const sectionName = o.section ? requireSection(await gw.getSections(), o.section).name : null;
-    const created = await gw.createAgent({ name, description: o.description, title: o.title, purpose: o.purpose, avatarShape: o.shape, avatarColor: o.color, isIntroductionSuppressed: o.intro === false ? true : void 0, isKickstartRequested: o.kickstart || void 0 });
+    const c = controlPlaneClient(opts);
+    const fields = { name, description: o.description, title: o.title, purpose: o.purpose, avatarShape: o.shape, avatarColor: o.color, isIntroductionSuppressed: o.intro === false ? true : void 0, isKickstartRequested: o.kickstart || void 0 };
+    const created = c ? await c.createAgent(fields) : await gw.createAgent(fields);
     const id = created?.id ?? created?.agentId ?? created?.agent?.id;
     if (o.section && !id) {
       out(cmd, created, `created ${name} (no id in the create response)

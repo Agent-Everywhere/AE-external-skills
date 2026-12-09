@@ -14,7 +14,7 @@ import { boxGatewaySession, describeSessionSources, jwtClaims, loadCursorAuth, l
 import { createHash } from "node:crypto";
 import { DENIED_FOR_AGENTS, audit, auditPath, enforce, resolvePolicy } from "./policy.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 
 // ------------------------------------------------------------------ context helpers
 let _gw = null;
@@ -560,10 +560,15 @@ export function buildProgram() {
     .option("--no-intro", "suppress the introduction message")
     .option("--kickstart", "ask the agent to start working immediately")
     .action(async (name, o, cmd) => {
-      const gw = await gateway(cmd.optsWithGlobals());
+      const opts = cmd.optsWithGlobals();
+      const gw = await gateway(opts);
       // Validate the target section before creating anything, so a bad --section cannot leave an orphan agent.
       const sectionName = o.section ? S.requireSection(await gw.getSections(), o.section).name : null;
-      const created = await gw.createAgent({ name, description: o.description, title: o.title, purpose: o.purpose, avatarShape: o.shape, avatarColor: o.color, isIntroductionSuppressed: o.intro === false ? true : undefined, isKickstartRequested: o.kickstart || undefined });
+      // Operator policy creates through the control plane (CreateGrokBotTemporalAgent): the host's createAgent rejects a
+      // Mac-side caller with "[permission_denied] A Sand box session is not permitted". Box/agent policy or no sign-in: gateway.
+      const c = controlPlaneClient(opts);
+      const fields = { name, description: o.description, title: o.title, purpose: o.purpose, avatarShape: o.shape, avatarColor: o.color, isIntroductionSuppressed: o.intro === false ? true : undefined, isKickstartRequested: o.kickstart || undefined };
+      const created = c ? await c.createAgent(fields) : await gw.createAgent(fields);
       const id = created?.id ?? created?.agentId ?? created?.agent?.id;
       if (o.section && !id) {
         out(cmd, created, `created ${name} (no id in the create response)\n`);

@@ -39,7 +39,7 @@ coordinator lists it, e.g. `getMainAgent`). Argument shapes marked ✓ were conf
 | `listAgents` | `{allowEmptyRoster?}` | ✓ array of roster rows (see below) |
 | `countAgents` | – | ✓ number |
 | `searchAgents` | `{query, limit?}` | ✓ |
-| `createAgent` | `{name, description, title?, purpose?, avatarShape?, avatarColor?, isIntroductionSuppressed?, isKickstartRequested?}` | ✓ |
+| `createAgent` | `{name, description, title?, purpose?, avatarShape?, avatarColor?, isIntroductionSuppressed?, isKickstartRequested?}` | box sessions only: a Mac/operator caller gets 500 `[permission_denied] A Sand box session is not permitted on this endpoint`. **Moved to the control plane for operators:** `CreateGrokBotTemporalAgent` on `aiserver.v1.GrokBotService` (`CursorClient.createAgent`; body `{agentId: <uuid>, name, description, title, avatarShape, avatarColor, harness: "TEMPORAL", kickstartRequested, introductionSuppressed}`; `introductionSuppressed = isIntroductionSuppressed \|\| !isKickstartRequested`; reply `{agent:{id: <numeric>, agentId: <uuid>, ...}}`, the UUID is the id used everywhere). `agents create` picks the path by policy. The host roster can lag behind a control-plane create; `cursor agents` sees it immediately |
 | `updateAgent` | `{id, profile:{name, description, title?, avatarShape?, avatarColor?}}` | ✓ |
 | `deleteAgents` | `{ids:[…], allowEmptyRoster?}` | bulk; **silent no-op for server-hosted agents since 0.79** (replies success, the agent stays on the control plane). `agents delete` uses control-plane `DeleteGrokBotAgent` and only mirrors here best effort |
 | `deleteAgent` | – | **removed in 0.79**; the CLI always uses `deleteAgents` |
@@ -115,7 +115,7 @@ audit record `{path, sha256, length}` of the new rule list (JSON) to the audit l
 `getForeverBoxStatus`, `ensureForeverBox`, `handBackForeverBox`, `isEgressTunnelAvailable`, `updateHostNow`, `getBoxSecretsStatus`, `getCloudAgentInfo {bcId}`, `stopCloudAgent {bcId}`, `getTrays`, `dismissTray`, `clearTrays`, `startTeachRecording`, `stopTeachRecording`, `getTeachRecordingStatus`.
 
 ## Sharing
-`publishBotTemplate`, `listBotTemplates`, `getBotTemplateVersion`, `getBotTemplateForSourceAgent`, `getBotTemplateExportPolicy`, `deleteBotTemplate`, `setBotTemplateVisibility`, `createAgentFromTemplate`. The shared-room commands of 0.47 are gone from the gateway (rooms are control-plane RPCs now: `CreateGrokBotRoom`, `SetGrokBotRoomMembers`, `AddGrokBotRoomPeople`, `RemoveGrokBotRoomPeople`).
+`publishBotTemplate`, `listBotTemplates`, `getBotTemplateVersion`, `getBotTemplateForSourceAgent`, `getBotTemplateExportPolicy`, `deleteBotTemplate`, `setBotTemplateVisibility`, `createAgentFromTemplate`. The shared-room commands of 0.47 are gone from the gateway (rooms are control-plane RPCs now: `CreateGrokBotRoom`, `SetGrokBotRoomMembers`, `AddGrokBotRoomPeople`, `RemoveGrokBotRoomPeople`). `grokbot groups create` still goes through the host gateway and is **blocked for Mac/operator callers** with the same "Sand box session is not permitted" refusal (the error now carries a hint); it has not been moved to the control plane yet.
 
 ## Roster row fields (listAgents)
 `id name description title avatarDataUrl avatarVersion avatarShape avatarColor createdAt updatedAt path

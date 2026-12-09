@@ -299,6 +299,29 @@ export class CursorClient {
     return { ...r, messageId, sentAtMs };
   }
 
+  // WRITE: creates an agent through the control plane (CreateGrokBotTemporalAgent). The host gateway's `createAgent` answers
+  // 500 "[permission_denied] A Sand box session is not permitted on this endpoint" to a Mac-side caller. The client mints the
+  // agent UUID (the id used by the roster, send and delete); the reply's `agent.id` is a separate numeric server id.
+  // introductionSuppressed = isIntroductionSuppressed || !isKickstartRequested (the app's own mapping).
+  async createAgent({ name, description = "", title = "", purpose, language, avatarShape = "", avatarColor = "", avatarDataUrl, isIntroductionSuppressed, isKickstartRequested, agentId = randomUUID() } = {}) {
+    const body = {
+      agentId,
+      name,
+      description,
+      title,
+      avatarShape,
+      avatarColor,
+      harness: "TEMPORAL",
+      kickstartRequested: Boolean(isKickstartRequested),
+      introductionSuppressed: Boolean(isIntroductionSuppressed) || !isKickstartRequested,
+    };
+    if (purpose !== undefined) body.purpose = purpose;
+    if (language !== undefined) body.language = language;
+    if (avatarDataUrl !== undefined) body.avatarDataUrl = avatarDataUrl;
+    const r = await this.rpc("CreateGrokBotTemporalAgent", body);
+    return { id: agentId, agentId, serverId: r?.agent?.id, ...r };
+  }
+
   runtimeCapabilities() {
     return this.rpc("GetGrokBotRuntimeCapabilities", {});
   }

@@ -79,6 +79,28 @@ test("create --section errors (does not claim success) when the create response 
   assert.ok(!gw.calls.some((c) => c[0] === "setSections"));
 });
 
+test("create routes through the control plane under operator policy and never calls the gateway createAgent", async () => {
+  const gw = mockGateway({ sections: [{ id: "s1", name: "Swarm", agentIds: [] }] });
+  const created = [];
+  gw.cursorClient = { async createAgent(p) { created.push(p); return { id: "uuid-1", agentId: "uuid-1", serverId: "42" }; } };
+  const out = await withEnv({ GROKBOT_POLICY: "operator" }, () => runCli(gw, "agents", "create", "Bot", "--no-intro", "--section", "swarm"));
+  assert.equal(created.length, 1);
+  assert.equal(created[0].name, "Bot");
+  assert.equal(created[0].isIntroductionSuppressed, true);
+  assert.ok(!gw.calls.some((c) => c[0] === "createAgent"), "gateway createAgent must not be used");
+  assert.equal(JSON.parse(out).id, "uuid-1");
+  assert.deepEqual(gw.calls.find((c) => c[0] === "setSections")[1].find((s) => s.id === "s1").agentIds, ["uuid-1"], "--section uses the UUID");
+});
+
+test("create falls back to the gateway under agent (box) policy even with a Cursor client present", async () => {
+  const gw = mockGateway();
+  const created = [];
+  gw.cursorClient = { async createAgent(p) { created.push(p); return { id: "nope" }; } };
+  await withEnv({ GROKBOT_POLICY: "agent" }, () => runCli(gw, "agents", "create", "Bot"));
+  assert.equal(created.length, 0);
+  assert.ok(gw.calls.some((c) => c[0] === "createAgent"));
+});
+
 // ---------------------------------------------------------------- fix 2: resolveAgent precedence + strict
 const roster = [
   { id: A1, name: "Researcher" },
