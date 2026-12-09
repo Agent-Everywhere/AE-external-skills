@@ -5,6 +5,7 @@ w9ak-ipjd, legacy BIS filings ic3t-wcy2, DOB NOW permits rbx6-tga4, legacy BIS p
 Run from the repo root:  python3 -m pytest -q tests
 """
 import contextlib
+import csv
 import datetime as dt
 import importlib.util
 import io
@@ -569,7 +570,7 @@ class SeenState(unittest.TestCase):
         a = classified(dob.normalize_now(now_row(job_filing_number="123456789-01"), TERMS))
         b = classified(dob.normalize_bis(bis_row(), TERMS))
         _, state = dob.diff_against_state([a, b], {"seen": {}}, TODAY)
-        self.assertEqual(sorted(state["seen"]), ["dob_bis:123456789", "dob_now:123456789-01"])
+        self.assertEqual(sorted(state["seen"]), ["dob_bis:123456789-01", "dob_now:123456789-01"])
 
     def test_old_entries_expire(self):
         old = {"seen": {"dob_now:OLD": {"status": "x", "stage": "filed_open", "last_seen": "2024-01-01"}}}
@@ -846,13 +847,16 @@ class JobGrouping(unittest.TestCase):
             recs, _ = dob.build_records(parse("scan", "--days", "7"), today=TODAY)
         self.assertEqual([(r["job_id"], r["filing_count"]) for r in recs], [("M01-P1", 1)])
 
-    def test_state_is_keyed_by_job_and_reads_the_old_filing_keyed_state(self):
+    def test_state_is_keyed_by_filing_and_reads_the_0_1_state(self):
         rec = classified(dob.normalize_now(now_row(job_filing_number="M01320833-S1"), TERMS))
-        self.assertEqual(dob.state_key(rec), "dob_now:M01320833")
-        old = {"seen": {"dob_now:M01320833-S1": {"status": rec["status"], "stage": rec["stage"], "first_seen": "2026-12-01"}}}
+        self.assertEqual(dob.state_key(rec), "dob_now:M01320833-S1")
+        old = {"version": 1, "seen": {"dob_now:M01320833-S1": {"status": rec["status"], "stage": rec["stage"],
+                                                                "first_seen": "2026-12-01"}}}
         reported, state = dob.diff_against_state([rec], old, TODAY)
         self.assertEqual(reported, [])
-        self.assertIn("dob_now:M01320833", state["seen"])
+        self.assertEqual(state["version"], 2)
+        self.assertEqual(state["migrated_from"], 1)
+        self.assertEqual(state["seen"]["dob_now:M01320833-S1"]["first_seen"], "2026-12-01")
 
 
 class MechanicalScope(unittest.TestCase):
@@ -1109,7 +1113,8 @@ class CompanyLookup(unittest.TestCase):
         with mock.patch.object(dob, "fetch_json", api):
             result = dob.build_company("100 Example Associates LLC")
         self.assertEqual(api.calls[0][0], "n9v6-gdp6")
-        self.assertIn("like '%100%EXAMPLE%ASSOCIATES%'", api.calls[0][1]["$where"])
+        self.assertIn("in ('100 EXAMPLE ASSOCIATES LLC')", api.calls[0][1]["$where"])      # the exact-name query goes first
+        self.assertIn("like '%100%EXAMPLE%ASSOCIATES%'", api.calls[-1][1]["$where"])
         first = result["results"][0]
         self.assertEqual((first["match"], first["dos_id"], first["filing_date"], first["county"]), ("exact", "1", "2005-03-15", "New York"))
         self.assertEqual(first["entity_type"], "Domestic Limited Liability Company")
@@ -1147,6 +1152,294 @@ class CompanyLookup(unittest.TestCase):
         self.assertTrue(seen[0].full_url.startswith("https://data.ny.gov/resource/n9v6-gdp6.json?"))
         self.assertIsNone(seen[0].get_header("X-app-token"))
         self.assertEqual(seen[1].get_header("X-app-token"), "tok")
+
+
+class PerFilingState(unittest.TestCase):
+    """`new` keeps one state entry per filing, so the window can never change which filing stands for a job."""
+
+    def job(self, i_status="Plan Examiner Review", s_status="Permit Entire", with_i=True, with_s=True, extra=()):
+        rows = []
+        if with_i:
+            rows.append(now_row(job_filing_number="M77-I1", filing_status=i_status, filing_date="2026-12-01T00:00:00.000"))
+        if with_s:
+            rows.append(now_row(job_filing_number="M77-S1", filing_status=s_status, filing_date="2026-12-05T00:00:00.000",
+                                approved_date="2026-12-04T00:00:00.000"))
+        rows.extend(extra)
+        return FakeApi(now=rows)
+
+    def new(self, api, state):
+        _, out, _ = run_cli(api, "new", "--days", "7", "--state", state, "--json")
+        return json.loads(out)
+
+    def test_a_job_whose_other_filing_leaves_the_window_is_not_reported_as_changed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = str(Path(tmp) / "seen.json")
+            first = self.new(self.job(), state)
+            self.assertEqual((first["new_count"], first["changed_count"]), (1, 0))
+            # the permitted -S1 filing drops out of the window: -I1 alone now represents the job
+            doc = self.new(self.job(with_s=False), state)
+            self.assertEqual((doc["new_count"], doc["changed_count"], doc["count"]), (0, 0, 0))
+            # and it comes back: still not new, still not changed
+            doc = self.new(self.job(), state)
+            self.assertEqual((doc["new_count"], doc["changed_count"], doc["count"]), (0, 0, 0))
+            keys = sorted(json.loads(Path(state).read_text())["seen"])
+            self.assertEqual(keys, ["dob_now:M77-I1", "dob_now:M77-S1"])
+
+    def test_a_status_change_names_the_filing_that_changed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = str(Path(tmp) / "seen.json")
+            self.new(self.job(), state)
+            doc = self.new(self.job(i_status="Approved"), state)
+            self.assertEqual((doc["new_count"], doc["changed_count"]), (0, 1))
+            row = doc["rows"][0]
+            self.assertEqual(row["change"], "STATUS_CHANGE")
+            self.assertEqual([(c["job_filing_number"], c["previous_status"]) for c in row["change_filings"]],
+                             [("M77-I1", "Plan Examiner Review")])
+            self.assertEqual(row["previous_status"], "Plan Examiner Review")
+            _, text, _ = run_cli(self.job(i_status="Plan Examiner Review"), "new", "--days", "7", "--state", state)
+            self.assertIn("CHANGED [M77-I1]", text)
+
+    def test_a_job_is_new_when_any_of_its_filings_is_new(self):
+        old = {"version": 1, "seen": {"dob_now:M77-I1": {"status": "Plan Examiner Review", "stage": "filed_open",
+                                                           "first_seen": "2026-12-01", "last_seen": "2026-12-08"}}}
+        rec_i = classified(dob.normalize_now(now_row(job_filing_number="M77-I1"), TERMS))
+        rec_p = classified(dob.normalize_now(now_row(job_filing_number="M77-P1"), TERMS))
+        job = dob.group_jobs([rec_i, rec_p])
+        reported, state = dob.diff_against_state(job, old, TODAY)
+        self.assertEqual(len(reported), 1)
+        self.assertEqual(reported[0]["change"], "NEW")
+        self.assertEqual([c["job_filing_number"] for c in reported[0]["change_filings"]], ["M77-P1"])
+        self.assertEqual(sorted(state["seen"]), ["dob_now:M77-I1", "dob_now:M77-P1"])
+        self.assertEqual(state["seen"]["dob_now:M77-I1"]["first_seen"], "2026-12-01")
+
+    def test_0_1_state_is_matched_and_saved_as_version_2(self):
+        api = self.job()
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            seen = {}
+            for number, status, stage in (("M77-I1", "Plan Examiner Review", "filed_open"),
+                                          ("M77-S1", "Permit Entire", "permitted_no_mech_contractor")):
+                seen["dob_now:" + number] = {"status": status, "stage": stage, "first_seen": "2026-11-30", "last_seen": "2026-12-07"}
+            state.write_text(json.dumps({"version": 1, "seen": seen}))
+            doc = self.new(api, str(state))
+            self.assertFalse(doc["baseline"])
+            self.assertEqual((doc["new_count"], doc["changed_count"]), (0, 0))
+            saved = json.loads(state.read_text())
+            self.assertEqual(saved["version"], 2)
+            self.assertEqual(saved["migrated_from"], 1)
+            self.assertEqual(saved["seen"]["dob_now:M77-S1"]["first_seen"], "2026-11-30")
+            self.assertNotIn("migrated_from", self.save_again(api, state))
+
+    def save_again(self, api, state):
+        self.new(api, str(state))
+        return json.loads(state.read_text())
+
+    def test_a_job_keyed_entry_from_an_early_build_is_adopted_silently_once(self):
+        old = {"version": 1, "seen": {"dob_now:M77": {"status": "Permit Entire", "stage": "permitted_no_mech_contractor",
+                                                       "first_seen": "2026-12-01", "last_seen": "2026-12-08"}}}
+        job = dob.group_jobs([classified(dob.normalize_now(now_row(job_filing_number="M77-I1"), TERMS)),
+                              classified(dob.normalize_now(now_row(job_filing_number="M77-S1", filing_status="Permit Entire"), TERMS))])
+        reported, state = dob.diff_against_state(job, old, TODAY)
+        self.assertEqual(reported, [])
+        self.assertNotIn("dob_now:M77", state["seen"])
+        self.assertEqual(sorted(state["seen"]), ["dob_now:M77-I1", "dob_now:M77-S1"])
+
+    def test_a_state_file_from_a_newer_version_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "seen.json"
+            path.write_text(json.dumps({"version": 3, "seen": {}}))
+            with self.assertRaises(SystemExit):
+                dob.load_state(str(path))
+
+    def test_limit_counts_jobs_and_records_all_filings_of_a_reported_job(self):
+        extra = [now_row(job_filing_number="M88-I1")]
+        api = self.job(extra=extra)
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            _, out, _ = run_cli(api, "new", "--days", "7", "--limit", "1", "--state", str(state), "--json")
+            doc = json.loads(out)
+            self.assertEqual((doc["count"], doc["deferred_count"]), (1, 1))
+            self.assertEqual(len(json.loads(state.read_text())["seen"]), 2 if doc["rows"][0]["filing_count"] == 2 else 1)
+
+
+class AddressMatching(unittest.TestCase):
+    def test_house_number_and_street_words_must_match_exactly(self):
+        yes = dob.address_matches
+        self.assertTrue(yes("50 W 36th St", "50 WEST 36 STREET"))
+        self.assertFalse(yes("50 W 36th St", "150 WEST 36 STREET"))
+        self.assertFalse(yes("50 W 36th St", "500 WEST 36 STREET"))
+        self.assertTrue(yes("5 Avenue", "5 AVENUE"))
+        self.assertFalse(yes("5 Avenue", "15 AVENUE"))
+        self.assertFalse(yes("50 W 36th St", "50 WEST 136 STREET"))
+        self.assertTrue(yes("50 W 36", "50 WEST 36 STREET"))        # the street words may be a leading part
+        self.assertTrue(yes("West 36th Street", "50 WEST 36 STREET"))  # no number: whole words, in order
+        self.assertFalse(yes("West 36th Street", "50 WEST 136 STREET"))
+
+    def test_scan_address_does_not_over_include(self):
+        api = FakeApi(now=[
+            now_row(job_filing_number="A1-I1", house_no="50", street_name="WEST 36 STREET"),
+            now_row(job_filing_number="B1-I1", house_no="150", street_name="WEST 36 STREET"),
+            now_row(job_filing_number="C1-I1", house_no="5", street_name="AVENUE"),
+            now_row(job_filing_number="D1-I1", house_no="15", street_name="AVENUE"),
+        ])
+        for address, want in (("50 W 36th St", ["A1-I1"]), ("5 Avenue", ["C1-I1"]), ("15 Avenue", ["D1-I1"])):
+            with self.subTest(address=address), mock.patch.object(dob, "fetch_json", api):
+                recs, _ = dob.build_records(parse("scan", "--days", "7", "--address", address), today=TODAY)
+                self.assertEqual([r["job_id"] for r in recs], want)
+
+
+class BuildingAcrossBoroughs(unittest.TestCase):
+    class Api(BuildingApi):
+        """Address resolution with the same street address in two boroughs plus a noisy LIKE hit; pages by $offset/$limit."""
+        ADDRESS_ROWS = [
+            {"bin": "1000001", "house": "1", "street": "MAIN STREET", "borough": "MANHATTAN"},
+            {"bin": "3000001", "house": "1", "street": "MAIN STREET", "borough": "BROOKLYN"},
+            {"bin": "3000002", "house": "1", "street": "EAST MAIN STREET", "borough": "BROOKLYN"},   # LIKE %MAIN%STREET%
+            {"bin": "3000003", "house": "1", "street": "MAIN STREET EXTENSION", "borough": "BROOKLYN"},
+        ]
+
+        def __call__(self, dataset, params):
+            if "$group" in params:
+                self.calls.append((dataset, dict(params)))
+                if dataset != dob.DS_NOW_FILINGS:
+                    return []
+                rows = [r for r in self.ADDRESS_ROWS
+                        if "upper(borough) in ('BROOKLYN')" not in params["$where"] or r["borough"] == "BROOKLYN"]
+                offset, limit = int(params.get("$offset", 0)), int(params.get("$limit", 1000))
+                return rows[offset:offset + limit]
+            return super().__call__(dataset, params)
+
+    def test_the_same_address_in_two_boroughs_asks_for_a_borough(self):
+        with mock.patch.object(dob, "fetch_json", self.Api()):
+            result = dob.build_building("1 Main Street", "")
+        self.assertFalse(result["found"])
+        self.assertTrue(result["needs_borough"])
+        self.assertEqual(sorted((c["borough"], c["bin"]) for c in result["candidates"]),
+                         [("BROOKLYN", "3000001"), ("MANHATTAN", "1000001")])   # neither the EAST nor the EXTENSION hit
+        self.assertTrue(any("--borough" in w for w in result["warnings"]))
+        code, out, _ = run_cli(self.Api(), "building", "1 Main Street")
+        self.assertEqual(code, 2)
+        self.assertIn("--borough", out)
+        self.assertIn("BIN 3000001", out)
+
+    def test_a_borough_resolves_it_and_the_loose_street_hits_are_dropped(self):
+        with mock.patch.object(dob, "fetch_json", self.Api()):
+            result = dob.build_building("1 Main Street", "brooklyn")
+        self.assertTrue(result["found"])
+        self.assertEqual(result["bins"], ["3000001"])
+        self.assertEqual(result["borough"], "BROOKLYN")
+
+    def test_a_truncated_address_lookup_warns(self):
+        warnings = []
+        with mock.patch.object(dob, "fetch_json", self.Api()):
+            dob.resolve_bins("1 Main Street", [], max_rows=2, warnings=warnings)
+            self.assertTrue(any("truncated" in w for w in warnings))
+            warnings = []
+            dob.resolve_bins("1 Main Street", [], max_rows=4, warnings=warnings)
+        self.assertEqual(warnings, [])
+
+    def test_one_address_with_two_bins_in_one_borough_stays_one_building(self):
+        api = self.Api()
+        api.ADDRESS_ROWS = [{"bin": "3000001", "house": "1", "street": "MAIN STREET", "borough": "BROOKLYN"},
+                            {"bin": "3000009", "house": "1", "street": "MAIN STREET", "borough": "BROOKLYN"}]
+        with mock.patch.object(dob, "fetch_json", api):
+            result = dob.build_building("1 Main Street", "")
+        self.assertTrue(result["found"])
+        self.assertEqual(result["bins"], ["3000001", "3000009"])
+
+
+class CompanyNames(unittest.TestCase):
+    def test_a_co_or_pc_that_belongs_to_the_name_is_kept(self):
+        self.assertEqual(dob.entity_core("Riverside Co-Op"), "RIVERSIDE CO OP")
+        self.assertEqual(dob.entity_core("Riverside Co-Op Inc"), "RIVERSIDE CO OP")
+        self.assertEqual(dob.entity_core("Smith & Co PC"), "SMITH & CO")
+        self.assertEqual(dob.entity_core("Smith and Co."), "SMITH AND CO")
+        self.assertEqual(dob.entity_core("Acme Realty Co"), "ACME REALTY")
+        self.assertEqual(dob.entity_core("Acme Holdings L L C"), "ACME HOLDINGS")
+        self.assertEqual(dob.entity_core("Co"), "CO")
+
+    def test_the_exact_name_query_runs_first_and_is_never_cut_off_by_the_broad_one(self):
+        exact_row = {"dos_id": "9", "current_entity_name": "RIVERSIDE CO-OP INC", "initial_dos_filing_date": "2001-01-01T00:00:00.000"}
+        noise = [{"dos_id": str(100 + i), "current_entity_name": "A RIVERSIDE CO OP %d" % i} for i in range(200)]
+        calls = []
+
+        def fake(dataset, params):
+            calls.append(params["$where"])
+            if " in (" in params["$where"]:
+                return [exact_row] if "RIVERSIDE CO-OP INC" in params["$where"] else []
+            return noise                          # the broad query is full of noise and misses the exact row
+
+        with mock.patch.object(dob, "fetch_json", fake):
+            result = dob.build_company("Riverside Co-Op Inc", limit=5)
+        self.assertIn(" in (", calls[0])
+        self.assertEqual(result["searched_as"], "RIVERSIDE CO OP")
+        self.assertEqual((result["results"][0]["entity_name"], result["results"][0]["match"]), ("RIVERSIDE CO-OP INC", "exact"))
+        self.assertIn("like '%RIVERSIDE%CO%OP%'", calls[-1])
+        calls.clear()
+        with mock.patch.object(dob, "fetch_json", fake):
+            dob.build_company("Smith & Co PC")
+        self.assertIn("like '%SMITH%%%CO%'", calls[-1])
+
+
+class SpreadsheetSafety(unittest.TestCase):
+    EVIL = dict(owner_s_business_name="=HYPERLINK(\"http://x\")", job_description="@SUM PTAC replacement",
+                applicant_business_name="+CMD", applicant_first_name="-Pat")
+
+    def cells(self, text):
+        return list(csv.DictReader(io.StringIO(text)))
+
+    def test_scan_csv_and_export_prefix_formula_cells(self):
+        api = FakeApi(now=[now_row(**self.EVIL)])
+        _, out, _ = run_cli(api, "scan", "--days", "7", "--csv")
+        row = self.cells(out)[0]
+        self.assertTrue(row["owner_business"].startswith("'="))
+        self.assertTrue(row["description"].startswith("'@SUM"))
+        self.assertTrue(row["applicant_business"].startswith("'+"))
+        self.assertTrue(row["applicant_name"].startswith("'-"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "rows.csv")
+            run_cli(api, "scan", "--days", "7", "--export", "csv", "--out", path)
+            self.assertTrue(self.cells(Path(path).read_text())[0]["owner_business"].startswith("'="))
+
+    def test_engineer_csv_is_also_defused_and_ordinary_cells_are_untouched(self):
+        api = FakeApi(now=[now_row(**self.EVIL)])
+        _, out, _ = run_cli(api, "scan", "--days", "7", "--engineers", "--csv")
+        row = self.cells(out)[0]
+        self.assertTrue(row["applicant_business"].startswith("'+"))
+        self.assertEqual(dob.csv_safe("PTAC"), "PTAC")
+        self.assertEqual(dob.csv_safe(12.5), 12.5)
+        self.assertEqual(dob.csv_safe(""), "")
+
+    def test_export_with_engineers_writes_the_rollup(self):
+        api = FakeApi(now=[now_row()])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "eng.csv")
+            code, out, err = run_cli(api, "scan", "--days", "7", "--engineers", "--export", "csv", "--out", path)
+            self.assertEqual(code, 0)
+            self.assertIn("exported 1 engineers", err)
+            lines = Path(path).read_text().splitlines()
+            self.assertTrue(lines[0].startswith("applicant_business,applicant_name,applicant_title,applicant_license,jobs"))
+            self.assertIn("EXAMPLE ENGINEERING PC", lines[1])
+
+
+class ReviewScopeAndWindow(unittest.TestCase):
+    def test_penthouse_needs_a_unit_name(self):
+        self.assertNotEqual(dob.classify_scope("Replace fan coils in the penthouse and the lobby")[0], "single-unit")
+        self.assertNotEqual(dob.classify_scope("PTAC REPLACEMENT IN PENTHOUSE AND ROOF")[0], "single-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC in penthouse A")[0], "single-unit")
+        self.assertEqual(dob.classify_scope("INSTALL PTAC IN PENTHOUSE 2B")[0], "single-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC in penthouse apartment")[0], "single-unit")
+
+    def test_a_suite_is_multi_unit_not_one_apartment(self):
+        self.assertEqual(dob.classify_scope("Install PTAC in suite 5B")[0], "multi-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC in Suite #12", "", None, "Individual")[0], "multi-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC in apartment 5B")[0], "single-unit")
+
+    def test_until_alone_sets_since_from_days(self):
+        since, until = dob.resolve_window(parse("scan", "--until", "2026-11-30", "--days", "10"), TODAY)
+        self.assertEqual((since, until), (dt.date(2026, 11, 20), dt.date(2026, 11, 30)))
+        since, until = dob.resolve_window(parse("scan", "--days", "10"), TODAY)
+        self.assertEqual((since, until), (dt.date(2026, 11, 29), None))
 
 
 class Manifests(unittest.TestCase):

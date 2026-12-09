@@ -275,10 +275,13 @@ _BUILDING_WEAK = _rx(
     r"|\bmechanical\s+room\b|\bboiler\s+(room|plant)\b|\bpenthouse\s+(mechanical|roof|level)\b")
 # one apartment / condo / unit, named by number or letter ("apartment 7C", "apt PH4", "unit 12B")
 _SINGLE_UNIT = _rx(
-    r"\b(apt|apartment|unit|condo|condominium|duplex|suite)\.?\s*#?\s*(no\.?\s*)?"
+    r"\b(apt|apartment|unit|condo|condominium|duplex)\.?\s*#?\s*(no\.?\s*)?"
     r"(\d+[A-Z]{0,2}\b|[A-Z]{1,2}-?\d+[A-Z]?\b|PH-?\d{0,2}[A-Z]?\b|\d+\s*-\s*[A-Z0-9]+)"
-    r"|\bPH-?\d{1,2}[A-Z]?\b|\bpenthouse\s+(apartment|unit|\w{1,3}\b)|\b(one|single|1)\s+"
-    r"(dwelling\s+)?(apartment|unit|condo)\b|\bresidential\s+unit\s+\w+\b")
+    # "penthouse A" / "penthouse 2B" name a unit; "penthouse and ..." does not (a lone letter must be upper-case)
+    r"|\bPH-?\d{1,2}[A-Z]?\b|\bpenthouse\s+(apartment\b|unit\b|\d{1,3}[A-Z]?\b|(?-i:[A-Z]\d{0,2}\b))"
+    r"|\b(one|single|1)\s+(dwelling\s+)?(apartment|unit|condo)\b|\bresidential\s+unit\s+\w+\b")
+# a commercial suite is not one apartment: it stays multi-unit unless the text says more
+_SUITE = _rx(r"\bsuites?\.?\s*#?\s*(no\.?\s*)?\w+")
 _FLOOR_RANGE = [
     re.compile(r"\bfloors?\s*(?:number\(?s?\)?\s*)?0*(\d+)\s*(?:to|thru|through|-)\s*0*(\d+)\b", re.I),
     re.compile(r"\b0*(\d+)(?:st|nd|rd|th)?\s*(?:to|thru|through|-)\s*0*(\d+)(?:st|nd|rd|th)?\s*floors?\b", re.I),
@@ -332,6 +335,9 @@ def classify_scope(description, floors_text="", dwelling_units=None, owner_type=
     weak = _BUILDING_WEAK.search(text)
     if weak:
         return "building", "description: %s" % _clean(weak.group(0)).lower()
+    suite = _SUITE.search(text)
+    if suite:
+        return "multi-unit", "description: %s (a suite, not one apartment)" % _clean(suite.group(0)).lower()
     if span >= 2:
         if _OWNER_BUILDING.search(owner_type or "") and (dwelling_units or 0) >= 20 and span >= 3:
             return "building", "owner type %s, %d floors, %d units" % (_clean(owner_type), span, dwelling_units)
@@ -851,7 +857,7 @@ def public_record(rec):
              "related_mechanical_contractor", "permits_found", "description"]
     view = dict(rec, applicant_business=rec.get("engineer_firm", ""), filing_representative=rec.get("filing_rep", ""))
     out = {k: view[k] for k in order if k in view}
-    for k in ("change", "previous_status", "previous_stage"):
+    for k in ("change", "change_filings", "previous_status", "previous_stage"):
         if k in rec:
             out[k] = rec[k]
     return out
@@ -913,10 +919,24 @@ def resolve_window(args, today):
     since = getattr(args, "since", None)
     until = getattr(args, "until", None)
     if since is None:
-        since = today - dt.timedelta(days=args.days)
+        since = (until or today) - dt.timedelta(days=args.days)   # --until alone: the window is --days long, ending there
     if since > (until or today):
         raise SystemExit("error: --since %s is after the end of the window (%s)" % (since, until or today))
     return since, until
+
+
+def address_matches(want, address):
+    """Exact house number and whole street words: '50 W 36th St' matches '50 WEST 36 STREET', never '150 ...'.
+
+    With a house number the street words must start the record's street (so '50 W 36' still finds the street); with no
+    house number the typed words must appear in the address as whole words, in order.
+    """
+    house, street = split_address(want)
+    have = norm_address(address).split()
+    if house:
+        return bool(have) and have[0] == house and have[1:1 + len(street)] == street
+    words = norm_address(want).split()
+    return bool(words) and any(have[i:i + len(words)] == words for i in range(len(have) - len(words) + 1))
 
 
 def name_matches(needle, haystacks):
@@ -988,8 +1008,7 @@ def build_records(args, today=None, warnings=None, health=None):
         if needle:
             records = [r for r in records if name_matches(needle, [r.get(f, "") for f in fields])]
     if getattr(args, "address", ""):
-        want = norm_address(args.address)
-        records = [r for r in records if want in norm_address(r["address"])]
+        records = [r for r in records if address_matches(args.address, r["address"])]
 
     permits, error, lookup_failed = {"dob_now": {}, "dob_bis": {}}, "", False
     if args.no_permits:
@@ -1017,10 +1036,13 @@ def build_records(args, today=None, warnings=None, health=None):
 # state (new)
 # ---------------------------------------------------------------------------------------------------------------
 
+STATE_VERSION = 2
+
+
 def load_state(path):
     path = os.path.expanduser(path)
     if not os.path.exists(path):
-        return {"version": 1, "seen": {}}, False
+        return {"version": STATE_VERSION, "seen": {}}, False
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -1028,6 +1050,10 @@ def load_state(path):
         raise SystemExit("error: cannot read state file %s (%s). Fix or delete it." % (path, exc))
     if not isinstance(data, dict) or not isinstance(data.get("seen"), dict):
         raise SystemExit("error: state file %s is not a seen-state file. Fix or delete it." % path)
+    version = data.get("version", 1)
+    if not isinstance(version, int) or version > STATE_VERSION:
+        raise SystemExit("error: state file %s has version %r, newer than this dob_scan understands (%d). "
+                         "Upgrade dob_scan or delete the file." % (path, version, STATE_VERSION))
     return data, True
 
 
@@ -1043,41 +1069,83 @@ def save_state(path, state):
     os.replace(tmp, path)
 
 
+def filing_key(source, job_filing_number):
+    return "%s:%s" % (source, job_filing_number)
+
+
 def state_key(rec):
-    return "%s:%s" % (rec["source"], rec.get("base_job") or rec["job_id"])
+    """The seen-state key of one filing: 'source:job_filing_number' (the same key 0.1 state files use)."""
+    return filing_key(rec["source"], rec["job_id"])
+
+
+def _filings_of(rec):
+    """[(job_filing_number, status, stage)] for a grouped job row, or the record itself when it is a single filing."""
+    if rec.get("filings"):
+        return [(f["job_filing_number"], f["status"], f["stage"]) for f in rec["filings"]]
+    return [(rec["job_id"], rec["status"], rec["stage"])]
 
 
 def diff_against_state(records, state, today=None, limit=0):
-    """Return (reported, new_state). reported = records flagged change=NEW or STATUS_CHANGE (original order).
+    """Return (reported, new_state). reported = job rows flagged change=NEW or STATUS_CHANGE (original order).
 
-    With limit > 0 at most that many rows are reported, and only those rows are written to the new state: a NEW row
-    past the limit is not recorded and a changed row past the limit keeps its old entry, so the next run reports it.
+    State is kept per filing ('source:job_filing_number'), so which filing happens to represent a job in a given
+    window never matters. A job is NEW when any of its filings is new and STATUS_CHANGE when any filing's status or
+    stage changed; `change_filings` says which filing and, for a change, what it was before. Only filings in the
+    current result are compared, so a filing outside the window is neither new nor changed.
+
+    State version 1 (0.1) used the same per-filing keys and is read as is; a job-keyed entry ('source:base_job',
+    written by an early 0.2 build) is adopted silently by the job's filings. The new state is always version 2.
+
+    With limit > 0 at most that many jobs are reported, and only those jobs are written to the new state: a job with a
+    new or changed filing past the limit keeps its old entries, so the next run reports it.
     """
     today = today or _today()
+    stamp = today.isoformat()
     seen = dict(state.get("seen", {}))
+    old_version = state.get("version", 1)
     reported = []
     for rec in records:
-        key = state_key(rec)
-        prev = seen.get(key) or seen.get("%s:%s" % (rec["source"], rec["job_id"]))   # 0.1 state keyed by filing number
-        is_news = prev is None or prev.get("status") != rec["status"] or prev.get("stage") != rec["stage"]
-        if is_news and limit and len(reported) >= limit:
+        source = rec["source"]
+        base_key = filing_key(source, rec.get("base_job") or rec["job_id"])
+        legacy = seen.get(base_key)
+        updates, changes = {}, []
+        adopted = False
+        for number, status, stage in _filings_of(rec):
+            key = filing_key(source, number)
+            prev = seen.get(key)
+            if prev is None and legacy is not None and key != base_key:
+                prev = {"status": status, "stage": stage, "first_seen": legacy.get("first_seen", stamp)}
+                adopted = True
+            if prev is None:
+                changes.append({"job_filing_number": number, "change": "NEW"})
+                first = stamp
+            else:
+                first = prev.get("first_seen", stamp)
+                if prev.get("status") != status or prev.get("stage") != stage:
+                    changes.append({"job_filing_number": number, "change": "STATUS_CHANGE",
+                                    "previous_status": prev.get("status", ""), "previous_stage": prev.get("stage", ""),
+                                    "status": status, "stage": stage})
+            updates[key] = {"status": status, "stage": stage, "address": rec["address"],
+                            "first_seen": first, "last_seen": stamp}
+        if changes and limit and len(reported) >= limit:
             continue
-        if prev is None:
-            rec["change"] = "NEW"
+        seen.update(updates)
+        if adopted:
+            seen.pop(base_key, None)
+        if changes:
+            rec["change"] = "NEW" if any(c["change"] == "NEW" for c in changes) else "STATUS_CHANGE"
+            rec["change_filings"] = changes
+            first_change = next((c for c in changes if c["change"] == "STATUS_CHANGE"), None)
+            if rec["change"] == "STATUS_CHANGE":
+                rec["previous_status"] = first_change["previous_status"]
+                rec["previous_stage"] = first_change["previous_stage"]
             reported.append(rec)
-            first = today.isoformat()
-        else:
-            first = prev.get("first_seen", today.isoformat())
-            if prev.get("status") != rec["status"] or prev.get("stage") != rec["stage"]:
-                rec["change"] = "STATUS_CHANGE"
-                rec["previous_status"] = prev.get("status", "")
-                rec["previous_stage"] = prev.get("stage", "")
-                reported.append(rec)
-        seen[key] = {"status": rec["status"], "stage": rec["stage"], "address": rec["address"],
-                     "first_seen": first, "last_seen": today.isoformat()}
     cutoff = (today - dt.timedelta(days=STATE_KEEP_DAYS)).isoformat()
     seen = {k: v for k, v in seen.items() if v.get("last_seen", "9999") >= cutoff}
-    return reported, {"version": 1, "updated": today.isoformat(), "seen": seen}
+    new_state = {"version": STATE_VERSION, "updated": stamp, "seen": seen}
+    if isinstance(old_version, int) and old_version < STATE_VERSION and state.get("seen"):
+        new_state["migrated_from"] = old_version
+    return reported, new_state
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1136,7 +1204,7 @@ def render_engineers(engineers, warnings, fmt, title, total_jobs):
         writer = csv.DictWriter(buf, fieldnames=ENGINEER_COLS, lineterminator="\n")
         writer.writeheader()
         for row in rows:
-            writer.writerow({k: "; ".join(v) if isinstance(v, list) else v for k, v in row.items()})
+            writer.writerow({k: csv_safe("; ".join(v) if isinstance(v, list) else v) for k, v in row.items()})
         return buf.getvalue()
     lines = [title] + ["WARNING: " + w for w in warnings]
     if not rows:
@@ -1188,6 +1256,13 @@ def render_json(records, warnings, extra=None):
     return json.dumps(doc, indent=2, sort_keys=False)
 
 
+def csv_safe(value):
+    """Defuse spreadsheet formula injection: a text cell that starts with = + - @ (or a tab / CR) gets a leading '."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def render_csv(records):
     rows = [public_record(r) for r in records]
     cols = list(rows[0].keys()) if rows else list(public_record({
@@ -1200,8 +1275,14 @@ def render_csv(records):
         for k, v in row.items():
             flat[k] = "; ".join(("%s %s" % (i["job_filing_number"], i["status"])) if isinstance(i, dict) else str(i)
                                 for i in v) if isinstance(v, list) else v
-        writer.writerow(flat)
+        writer.writerow({k: csv_safe(v) for k, v in flat.items()})
     return buf.getvalue()
+
+
+def _change_note(rec, kind):
+    """' [M01-S1]' naming the filing behind a NEW / CHANGED tag, when the job has more than one filing."""
+    numbers = [c["job_filing_number"] for c in rec.get("change_filings", []) if c["change"] == kind]
+    return (" [%s]" % ", ".join(numbers)) if numbers and rec.get("filing_count", 1) > 1 else ""
 
 
 def render_text(records, warnings, title, extra_lines=None):
@@ -1222,9 +1303,9 @@ def render_text(records, warnings, title, extra_lines=None):
         flag = "  [VERIFY]" if r["verify"] else ""
         tag = ""
         if r.get("change") == "NEW":
-            tag = "NEW  "
+            tag = "NEW%s  " % _change_note(r, "NEW")
         elif r.get("change") == "STATUS_CHANGE":
-            tag = "CHANGED (was: %s)  " % (r.get("previous_status") or "?")
+            tag = "CHANGED%s (was: %s)  " % (_change_note(r, "STATUS_CHANGE"), r.get("previous_status") or "?")
         lines.append("%d. %s%s, %s  [%s %s]%s" % (n, tag, r["address"] or "(no address)", r["borough"].title(),
                                                   r["source"], r["job_id"], flag))
         lines.append("   %s | stage: %s | filed %s | status: %s | %s" % (
@@ -1255,26 +1336,38 @@ def render_text(records, warnings, title, extra_lines=None):
     return "\n".join(lines)
 
 
-def export_csv(records, path):
-    """Write the (already scoped and ranked) rows to a small CSV file. Returns the resolved path."""
+def write_text_file(path, text):
+    """Write text to a file (creating folders). Returns the resolved path."""
     path = os.path.abspath(os.path.expanduser(path))
     folder = os.path.dirname(path)
     if folder:
         os.makedirs(folder, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(render_csv(records))
+        fh.write(text)
     return path
+
+
+def export_csv(records, path):
+    """Write the (already scoped and ranked) rows to a small CSV file. Returns the resolved path."""
+    return write_text_file(path, render_csv(records))
 
 
 def emit(records, warnings, args, title, extra=None, extra_lines=None):
     shown = records[:args.limit] if args.limit else records
-    if getattr(args, "export", ""):
-        out_path = args.out or "nyc-dob-%s-%s.csv" % (args.verb, _today().isoformat())
-        print("exported %d rows to %s" % (len(shown), export_csv(shown, out_path)), file=sys.stderr)
+    engineers = None
     if getattr(args, "engineers", False):
-        fmt = "json" if args.json else "csv" if args.csv else "text"
         engineers = rollup_engineers(records)
         engineers = engineers[:args.limit] if args.limit else engineers
+    if getattr(args, "export", ""):
+        out_path = args.out or "nyc-dob-%s%s-%s.csv" % (args.verb, "-engineers" if engineers is not None else "",
+                                                         _today().isoformat())
+        if engineers is not None:     # with --engineers the file holds the rollup, the same table that is printed
+            text = render_engineers(engineers, warnings, "csv", "", len(records))
+            print("exported %d engineers / firms to %s" % (len(engineers), write_text_file(out_path, text)), file=sys.stderr)
+        else:
+            print("exported %d rows to %s" % (len(shown), export_csv(shown, out_path)), file=sys.stderr)
+    if engineers is not None:
+        fmt = "json" if args.json else "csv" if args.csv else "text"
         print(render_engineers(engineers, warnings, fmt, title + ": engineers and firms", len(records)))
         return
     if args.json:
@@ -1323,8 +1416,13 @@ def is_bin(text):
     return bool(re.fullmatch(r"\d{6,7}", (text or "").strip()))
 
 
-def resolve_bins(target, borough_names, max_rows=2000):
-    """[{bin, address, borough}] for an address (or the one BIN given). Raises FetchError on a failed lookup."""
+def resolve_bins(target, borough_names, max_rows=2000, warnings=None):
+    """[{bin, address, borough}] for an address (or the one BIN given). Raises FetchError on a failed lookup.
+
+    The street LIKE is only a server-side pre-filter: candidates are kept when their normalized address equals the
+    typed one (exact house number and street words). The query pages through every row; a cut-off at max_rows is
+    added to `warnings`.
+    """
     if is_bin(target):
         return [{"bin": target.strip(), "address": "", "borough": ""}]
     house, street = split_address(target)
@@ -1332,20 +1430,26 @@ def resolve_bins(target, borough_names, max_rows=2000):
         raise SystemExit("error: give a street address that starts with a house number (for example "
                          "'50 W 36th St') or a 7-digit BIN")
     like = "%" + "%".join(re.sub(r"[^A-Z0-9]", "", w) for w in street) + "%"
+    want = norm_address(target)
     found = {}
     for dataset, hf, bf, sf in ((DS_NOW_FILINGS, "house_no", "bin", "street_name"),
                                 (DS_BIS_FILINGS, "house__", "bin__", "street_name")):
         where = ["%s=%s" % (hf, q(house)), "upper(%s) like %s" % (sf, q(like)), "%s IS NOT NULL" % bf]
         if borough_names:
             where.append("upper(borough) in (%s)" % ",".join(q(b) for b in borough_names))
-        rows = fetch_json(dataset, {"$where": " AND ".join(where), "$select": "%s as bin, %s as house, %s as street, borough" % (bf, hf, sf),
-                                    "$group": "%s, %s, %s, borough" % (bf, hf, sf), "$limit": max_rows})
+        rows, truncated = fetch_all(
+            dataset, {"$where": " AND ".join(where), "$select": "%s as bin, %s as house, %s as street, borough" % (bf, hf, sf),
+                      "$group": "%s, %s, %s, borough" % (bf, hf, sf)}, bf, max_rows)
+        if truncated and warnings is not None:
+            warnings.append("%s address lookup truncated at %d rows; the building list may be incomplete" % (dataset, max_rows))
         for row in rows:
             b = _clean(row.get("bin"))
+            address = _join_nonempty(row.get("house"), row.get("street"))
+            if norm_address(address) != want:
+                continue
             if b and b != "0" and not re.fullmatch(r"[1-5]0{6}", b):    # x000000 is the "no BIN yet" placeholder
-                found.setdefault(b, {"bin": b, "address": _join_nonempty(row.get("house"), row.get("street")),
-                                     "borough": _clean(row.get("borough")).upper()})
-    return sorted(found.values(), key=lambda c: c["bin"])
+                found.setdefault(b, {"bin": b, "address": address, "borough": _clean(row.get("borough")).upper()})
+    return sorted(found.values(), key=lambda c: (c["borough"], c["bin"]))
 
 
 _NOW_WORK_FLAGS = [("mechanical_systems_work_type_", "Mechanical Systems (MS)"), ("general_construction_work_type_", "General Construction"),
@@ -1386,15 +1490,18 @@ def build_building(target, borough, max_rows=5000, ms_only=False):
     warnings = []
     boroughs = parse_boroughs(borough)
     try:
-        candidates = resolve_bins(target, boroughs)
+        candidates = resolve_bins(target, boroughs, warnings=warnings)
     except FetchError as exc:
         raise FetchError("could not resolve the address: %s" % exc)
     if not candidates:
-        return {"found": False, "target": target, "candidates": [], "warnings": ["no filings found for this address; "
-                "check the spelling, add --borough, or pass the 7-digit BIN"]}
-    if len({norm_address(c["address"]) for c in candidates}) > 1:
-        return {"found": False, "target": target, "candidates": candidates, "warnings": [
-            "this address matches %d different buildings; re-run with the BIN of the one you want" % len(candidates)]}
+        return {"found": False, "target": target, "candidates": [], "warnings": warnings + ["no filings found for this "
+                "address; check the spelling, add --borough, or pass the 7-digit BIN"]}
+    # the same street address can exist in several boroughs: never merge them into one building
+    spanned = sorted({c["borough"] for c in candidates if c["borough"]})
+    if len(spanned) > 1:
+        return {"found": False, "needs_borough": True, "target": target, "candidates": candidates, "warnings": warnings + [
+            "this address exists in %d boroughs (%s); re-run with --borough <name>, or pass the 7-digit BIN of the one "
+            "you want" % (len(spanned), ", ".join(b.title() for b in spanned))]}
     bins = [c["bin"] for c in candidates]     # one address can carry several BINs (for example a condo lot)
     bin_ = ", ".join(bins)
     terms = build_terms([])
@@ -1474,14 +1581,30 @@ def render_building(result):
 # company lookup (who is behind an owner LLC): NY State active corporations
 # ---------------------------------------------------------------------------------------------------------------
 
-_ENTITY_SUFFIX = re.compile(r"\b(L\s*L\s*C|L\s*P|L\s*L\s*P|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|PLLC|PC)\b\.?", re.I)
+# an entity suffix only counts as a whole trailing word ("CO-OP" is not "CO")
+_ENTITY_SUFFIX_END = re.compile(
+    r"\s+(L\s*L\s*C|L\s*P|L\s*L\s*P|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|PLLC|PC)$")
 
 
 def entity_core(name):
-    """'100 Example Associates, L.L.C.' -> '100 EXAMPLE ASSOCIATES' (punctuation and entity suffixes dropped)."""
-    text = re.sub(r"[.,]", "", (name or "").upper())
-    text = _ENTITY_SUFFIX.sub(" ", text)
-    return re.sub(r"[^A-Z0-9&]+", " ", text).strip()
+    """'100 Example Associates, L.L.C.' -> '100 EXAMPLE ASSOCIATES' (punctuation and trailing entity suffixes dropped).
+
+    A trailing CO / PC that is part of the name is kept: 'Smith & Co PC' -> 'SMITH & CO', 'Riverside Co-Op' ->
+    'RIVERSIDE CO OP'. Stripping never leaves nothing or a dangling '&' / 'AND'.
+    """
+    text = re.sub(r"\s+", " ", re.sub(r"[.,]", "", (name or "").upper())).strip()
+    steps = [text]
+    while True:
+        m = _ENTITY_SUFFIX_END.search(steps[-1])
+        if not m:
+            break
+        steps.append(steps[-1][:m.start()].strip())
+    chosen = text
+    for cand in reversed(steps):
+        if cand and cand.split()[-1] not in ("&", "AND"):
+            chosen = cand
+            break
+    return re.sub(r"[^A-Z0-9&]+", " ", chosen).strip()
 
 
 def company_view(row, core):
@@ -1506,9 +1629,28 @@ def build_company(name, limit=10, max_rows=200):
     core = entity_core(name)
     if len(core) < 3:
         raise SystemExit("error: give at least 3 characters of an entity name")
-    like = "%" + "%".join(w for w in re.split(r"\s+", core) if w) + "%"
-    rows = fetch_json(DS_NY_CORPS, {"$where": "upper(current_entity_name) like %s" % q(like.replace("&", "%")),
-                                    "$order": "current_entity_name", "$limit": max_rows})
+    words = [w for w in re.split(r"\s+", core) if w]
+    like = ("%" + "%".join(words) + "%").replace("&", "%")
+    prefix = ("%".join(words) + "%").replace("&", "%")
+    typed = (name or "").upper().strip()
+    exact = [v for v in dict.fromkeys([typed, re.sub(r"[.,]", "", typed)]) if v]
+    # an exact-name query first, then names that start with the core, then anything containing its words: a common
+    # word in the broad query can fill the limit, so the exact and prefix matches are fetched on their own
+    queries = [
+        {"$where": "upper(current_entity_name) in (%s)" % ",".join(q(v) for v in exact),
+         "$order": "current_entity_name", "$limit": 50},
+        {"$where": "upper(current_entity_name) like %s" % q(prefix),
+         "$order": "current_entity_name", "$limit": max_rows},
+        {"$where": "upper(current_entity_name) like %s" % q(like),
+         "$order": "current_entity_name", "$limit": max_rows},
+    ]
+    rows, seen_ids = [], set()
+    for params in queries:
+        for row in fetch_json(DS_NY_CORPS, params):
+            ident = _clean(row.get("dos_id")) or _clean(row.get("current_entity_name"))
+            if ident not in seen_ids:
+                seen_ids.add(ident)
+                rows.append(row)
     results = [company_view(r, core) for r in rows]
     rank = {"exact": 0, "starts with": 1, "contains": 2}
     results.sort(key=lambda r: (rank[r["match"]], len(r["entity_name"]), r["entity_name"]))
@@ -1562,7 +1704,8 @@ def make_parser():
                        "(default or 'all': every borough)")
         p.add_argument("--owner", default="", help="owner name contains (comma list = any)")
         p.add_argument("--applicant", default="", help="engineer / applicant or firm name contains (comma list = any)")
-        p.add_argument("--address", default="", help="street address contains, e.g. '50 W 36th St'")
+        p.add_argument("--address", default="", help="exact house number and street, e.g. '50 W 36th St' "
+                       "(50 never matches 150); words only (no number) match whole street words")
         p.add_argument("--max-cost", type=float, default=0.0, help="drop filings with a known cost above this (unknown cost is kept)")
         p.add_argument("--keywords", default="", help="comma list that REPLACES the default equipment keywords")
         p.add_argument("--min-cost", type=float, default=0.0, help="drop filings with a known cost below this (unknown cost is kept)")
@@ -1576,7 +1719,8 @@ def make_parser():
         p.add_argument("--engineers", action="store_true",
                        help="roll the rows up by engineer / applicant firm (jobs, latest filing, total cost) for outreach")
         p.add_argument("--export", choices=("csv",), default="",
-                       help="also write the rows to a small CSV file (see --out); replaces the huge portal download")
+                       help="also write the rows to a small CSV file (see --out); with --engineers the file holds the "
+                       "engineer / firm rollup instead; replaces the huge portal download")
         p.add_argument("--out", default="", help="path for --export (default ./nyc-dob-<verb>-<date>.csv)")
         p.add_argument("--limit", type=int, default=0, help="show at most this many rows (0 = all)")
         p.add_argument("--max-rows", type=int, default=20000, help="safety cap per dataset query")

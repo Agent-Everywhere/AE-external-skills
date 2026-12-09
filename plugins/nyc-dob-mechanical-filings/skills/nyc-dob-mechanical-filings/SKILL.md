@@ -157,14 +157,15 @@ the reviewed, ranked list. Never hand back the raw scan output.
   all), keywords, dates, cost range, owner, engineer, address, scope. Use what the user already said; ask nothing they
   already told you.
 - `--days N` looks back N days (default 14 for `scan`, 7 for `new`); `--since YYYY-MM-DD` and `--until YYYY-MM-DD`
-  replace it for an exact window. The default `--basis activity` includes jobs filed or whose status changed in the
+  replace it for an exact window (`--until` alone makes a window of `--days` ending that day). The default `--basis activity` includes jobs filed or whose status changed in the
   window, so a job that is still in plan review shows up; `--basis filed` keeps only jobs filed in the window.
 - **Freshness is what matters.** Suggest 7 to 30 days for daily or weekly work and at most about 6 months (180 days).
   A longer window still runs but warns: old filings are mostly past the buying stage and are only useful for the
   engineer-partnership angle below.
-- `--owner TEXT`, `--applicant TEXT` (engineer, firm or license) and `--address TEXT` keep rows whose owner, applicant
-  or address contains the text (case-insensitive; a comma list for `--owner` and `--applicant` means any). `--max-cost`
-  is the counterpart of `--min-cost`.
+- `--owner TEXT` and `--applicant TEXT` (engineer, firm or license) keep rows whose owner or applicant contains the
+  text (case-insensitive; a comma list means any). `--address TEXT` needs the exact house number and street words
+  (`50 W 36th St` never matches 150 West 36th Street); text with no house number matches whole street words.
+  `--max-cost` is the counterpart of `--min-cost`.
 - `--scope building|multi|single`, `--engineers`, `--export csv [--out PATH]`: see the sections below.
 - **Mechanical systems (MS) only.** DOB NOW files each job in parts with suffixes (-I1 initial, -P# post-approval
   amendments, -S# subsequent filings, and the work-permit suffix -MS for mechanical systems). The scan keeps only
@@ -178,10 +179,10 @@ the reviewed, ranked list. Never hand back the raw scan output.
 - `--borough` takes manhattan, bronx, brooklyn, queens, staten island (comma list) or `all`. `--min-cost` drops rows
   whose known cost is lower; a row with no cost is kept.
 - `--include-public`, `--include-closed`, `--no-permits` (faster, no contractor answers), `--limit N`, `--json`, `--csv`.
-- `new` keeps a state file (default `~/.nyc-dob-mechanical-filings/seen.json`) of the jobs it has shown, with their
-  last status and stage. **The first run has nothing to compare with**, so it reports everything as new and says so.
-  Later runs report only jobs not seen before (`NEW`) and jobs whose status or stage changed (`STATUS_CHANGE`, with
-  the previous status). `--dry-run` reports without updating the state file. Keep the state file: if it is deleted
+- `new` keeps a state file (default `~/.nyc-dob-mechanical-filings/seen.json`) of the filings it has shown, one entry
+  per filing with its last status and stage (older state files are read as is and upgraded to version 2). **The first run has nothing to compare with**, so it reports everything as new and says so.
+  Later runs report only jobs with a filing not seen before (`NEW`) and jobs where a filing's status or stage changed
+  (`STATUS_CHANGE`, with the previous status); `change_filings` names the filing. `--dry-run` reports without updating the state file. Keep the state file: if it is deleted
   the next run is a first check again.
   - With `--limit N`, only the N rows shown are recorded; the rest are held back and reported on the next run.
   - The state file is **not** updated, and a warning says why, when a source was unavailable, a fetch hit
@@ -223,7 +224,9 @@ the 6-month window or beyond with `--since`) are useful for that even though the
 
 ## CSV instead of the huge portal download
 
-`--export csv` writes the ranked rows (with all the contact columns) to a small file: recent filings only, already
+`--export csv` writes the ranked rows (with all the contact columns; with `--engineers`, the engineer / firm rollup
+instead) to a small file. Cells that start with `=`, `+`, `-` or `@` get a leading `'` so a spreadsheet never runs
+them as a formula. It is recent filings only, already
 filtered to mechanical systems, the equipment keywords, the window and the scope. It replaces downloading the full
 multi-decade open-data portal file and filtering it by hand. `--out PATH` chooses where (default
 `./nyc-dob-scan-<date>.csv`); in Claude Desktop Cowork pass a path inside the user's folder.
@@ -231,7 +234,8 @@ multi-decade open-data portal file and filtering it by hand. `--out PATH` choose
 ## Drill into one building
 
 After the ranked list, offer to drill into any row ("want me to open 123 Example Street?") and use the `building`
-verb: it takes a street address or a 7-digit BIN (narrow an address with `--borough`; `--ms-only` hides non-mechanical
+verb: it takes a street address or a 7-digit BIN (an address must match the house number and street exactly; the same address in two boroughs is listed and needs
+`--borough`, exit code 2; narrow an address with `--borough`; `--ms-only` hides non-mechanical
 work) and lists **every filing** at the building across both filing datasets, newest first, with job number and
 suffix, filing date, status, work types (the mechanical-systems part is marked `[MS]`), cost, description, the
 applicant's name, title, license, firm and address, the owner and the filing representative, then **every permit**
