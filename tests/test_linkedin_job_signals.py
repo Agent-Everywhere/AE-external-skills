@@ -267,9 +267,17 @@ class ProfileAndPresets(unittest.TestCase):
                   "Software Engineering Manager", "Construction Superintendent", "School Superintendent"):
             with self.subTest(title=t):
                 self.assertFalse(ok(t)["ok"], t)
+        for t in ("Director of Facilities & Construction", "Retail Property Manager", "Property Manager - Arts District"):
+            with self.subTest(title=t):
+                self.assertTrue(ok(t)["ok"], t)
+        for t in ("Director of Engineering", "Asset Manager"):
+            with self.subTest(title=t):
+                self.assertFalse(ok(t)["ok"], t)
+        self.assertEqual(ok("Director of Engineering, Marriott Hotel")["family"], "Hotel engineering")
+        self.assertEqual(ok("Asset Manager, Multifamily")["family"], "Multifamily asset management")
         self.assertEqual(ok("Chief Engineer")["family"], "Building engineering and superintendents")
         self.assertEqual(ok("Chief Engineer", "Maintain boilers, PTAC units and chillers in a 300 unit multifamily building.")["post"], "confirmed")
-        self.assertEqual(ok("Director of Engineering", "Lead our cloud platform team on AWS.")["post"], "rejected")
+        self.assertEqual(ok("Director of Engineering - Hotel", "Lead our cloud platform team on AWS.")["post"], "rejected")
         self.assertFalse(ok("Property Manager", "Hiring on behalf of our client, a hotel group.")["ok"])
         ev = js.evidence_of(prof, "The role oversees fan coil replacement and Local Law 97 compliance across the portfolio.")
         self.assertTrue(any("Local Law 97" in e for e in ev), ev)

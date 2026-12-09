@@ -130,8 +130,8 @@
       "days": 14,
       "title_exclude": [
         "\\bIT (facilit|support|manager|director)", "software", "information technology", "help ?desk", "data ?cent",
-        "store manager", "retail", "\\bleasing\\b", "porter", "handy ?man", "janitor", "custodian", "cleaner", "housekeep",
-        "construction", "project superintendent", "school", "district", "recruit", "\\bsales\\b", "\\bintern\\b"
+        "store manager", "retail (store|sales|associate)", "\\bleasing\\b", "porter", "handy ?man", "janitor", "custodian", "cleaner", "housekeep",
+        "construction (manager|worker|laborer|superintendent)", "project superintendent", "school", "school district", "recruit", "\\bsales\\b", "\\bintern\\b"
       ],
       "title_include": [],
       "families": [
@@ -155,12 +155,12 @@
         },
         {
           "name": "Hotel engineering",
-          "title_regex": ["director of engineering", "(hotel|resort).{0,30}engineer", "engineering manager.{0,20}(hotel|resort)"],
+          "title_regex": ["(hotel|resort|hospitality).{0,30}(director of engineering|chief engineer|engineering manager)", "director of engineering.{0,30}(hotel|resort)", "(hotel|resort).{0,30}engineer", "engineering manager.{0,20}(hotel|resort)"],
           "buyer_titles": ["Director of Engineering", "Director of Operations", "General Manager", "Chief Engineer"]
         },
         {
           "name": "Multifamily asset management",
-          "title_regex": ["asset manager", "asset management"],
+          "title_regex": ["(multifamily|residential|real estate|property).{0,20}asset manag", "asset manag.{0,20}(multifamily|residential|real estate|property)"],
           "buyer_titles": ["Asset Manager", "VP of Asset Management", "Director of Asset Management", "Director of Operations"]
         }
       ],
