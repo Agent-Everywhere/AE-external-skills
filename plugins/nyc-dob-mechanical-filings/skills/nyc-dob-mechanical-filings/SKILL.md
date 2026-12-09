@@ -90,8 +90,9 @@ Each row gets one `stage`, best opportunity first. Rows are sorted by stage, the
 
 `verify` is true, with the reasons listed, when the contractor award or the equipment purchase cannot be determined
 from the data: a contractor is named (procurement unknown), a permit exists without a mechanical permittee, the
-description mentions "existing", "in kind", a model or capacity (the equipment may already be chosen), or the permit
-lookup failed. A named contractor never removes a row; it only lowers its rank and adds the flag.
+description mentions "existing", "in kind", a model or capacity (the equipment may already be chosen), the only
+mechanical permit is a Boiler Equipment one, a mechanical permit sits on another document of the same legacy job
+(shown as `related_mechanical_contractor`, not counted as this filing's contractor), or the permit lookup failed. A named contractor never removes a row; it only lowers its rank and adds the flag.
 
 Public owners are dropped by default (NYCHA, the School Construction Authority, CUNY, DCAS, city and state agencies,
 the housing and hospital authorities, transit); `--include-public` keeps them.
@@ -114,16 +115,24 @@ the reviewed, ranked list. Never hand back the raw scan output.
   only jobs filed in the window.
 - `--keywords` **replaces** the defaults (PTAC, packaged terminal, water source heat pump or WSHP, fan coil or FCU,
   heat pump, VRF or VRV, HVAC replacement, mechanical upgrade, heating or cooling alteration). Matching is on the job
-  description, case-insensitive. Pass one term per run; for several terms run one pass per term and dedupe the
-  results by job id.
+  description, case-insensitive. Pass a comma list (`--keywords "PTAC,fan coil"`): a row matches if any term does and
+  its `matched_terms` shows which. Multi-word terms also match when typed with a hyphen or no space ("fan-coil",
+  "fancoil"). One run with the whole list is enough; no per-term passes are needed.
 - `--borough` takes manhattan, bronx, brooklyn, queens, staten island (comma list). `--min-cost` drops rows whose
   known cost is lower; a row with no cost is kept.
 - `--include-public`, `--include-closed`, `--no-permits` (faster, no contractor answers), `--limit N`, `--json`, `--csv`.
-- `new` keeps a state file (default `~/.nyc-dob-mechanical-filings/seen.json`) of every job it has shown with its
+- `new` keeps a state file (default `~/.nyc-dob-mechanical-filings/seen.json`) of the jobs it has shown, with their
   last status and stage. **The first run has nothing to compare with**, so it reports everything as new and says so.
   Later runs report only jobs not seen before (`NEW`) and jobs whose status or stage changed (`STATUS_CHANGE`, with
   the previous status). `--dry-run` reports without updating the state file. Keep the state file: if it is deleted
   the next run is a first check again.
+  - With `--limit N`, only the N rows shown are recorded; the rest are held back and reported on the next run.
+  - The state file is **not** updated, and a warning says why, when a source was unavailable, a fetch hit
+    `--max-rows` (the result is cut off: raise `--max-rows` or narrow `--days`/`--borough`), the permit lookup
+    failed, or `--no-permits` was used, because stages computed from partial data would be wrong.
+  - **Closed and withdrawn jobs are not reported.** They are hidden by default, so a job that moves to completed or
+    withdrawn simply drops out of `new` rather than appearing as a status change. Use `--include-closed` if the user
+    wants those transitions reported.
 - A scan takes about a minute: the public API is slow and the CLI pages and retries politely (a short pause between
   requests, backoff on errors, a plain `nyc-dob-mechanical-filings/0.1` User-Agent). An optional free app token in the
   `NYC_OPEN_DATA_APP_TOKEN` environment variable raises the API's rate limit; it is not required.
@@ -174,8 +183,10 @@ The DOB data updates daily, so once each morning is plenty.
   forward a list unread.
 - **Legacy BIS is mostly older jobs.** New filings land in DOB NOW. BIS rows are usually existing jobs that moved
   (a permit issued, a sign-off), and their dates are stored as text, so the window is applied after download.
-- **A permit shows a contractor only after it is issued**, and the permit records lag the filing by days. No permit
-  does not prove no contractor has been chosen.
+- **A permit shows a contractor only after it is issued**, and the permit records lag the filing by days. Only issued
+  permits count (a legacy permit that is IN PROCESS does not). The general contractor comes from general-construction
+  permits, never from the mechanical permit. No permit does not
+  prove no contractor has been chosen.
 - **Cost is the filer's estimate** and is often zero or understated (zero is shown as "cost n/a"). The owner may be
   an LLC named for the address.
 - A job number can have several filings (initial and later amendments); each filing is its own row.

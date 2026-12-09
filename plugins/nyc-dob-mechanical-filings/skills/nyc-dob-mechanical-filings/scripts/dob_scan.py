@@ -111,22 +111,28 @@ def fetch_json(dataset, params):
 
 
 def fetch_all(dataset, params, order, max_rows=20000):
-    """Page through a Socrata query (stable $order) and return every row, up to max_rows."""
+    """Page through a Socrata query (stable $order). Returns (rows, truncated).
+
+    truncated is True when max_rows was reached and the server still has more rows (one extra row is requested to
+    tell an exact fit from a cut-off), so the caller can say the result is incomplete.
+    """
     rows = []
     offset = 0
-    while len(rows) < max_rows:
+    while True:
         page = dict(params)
         page["$order"] = order
-        page["$limit"] = min(PAGE_SIZE, max_rows - len(rows))
         page["$offset"] = offset
+        if len(rows) >= max_rows:
+            page["$limit"] = 1
+            return rows, bool(fetch_json(dataset, page))
+        page["$limit"] = min(PAGE_SIZE, max_rows - len(rows))
         chunk = fetch_json(dataset, page)
         rows.extend(chunk)
         if len(chunk) < page["$limit"]:
-            break
+            return rows, False
         offset += len(chunk)
         if SLEEP_BETWEEN:
             time.sleep(SLEEP_BETWEEN)
-    return rows
 
 
 def _today():
@@ -191,12 +197,25 @@ def match_terms(description, terms):
     return [label for label, regex, _ in terms if regex.search(text)]
 
 
+def fragment_variants(fragment):
+    """A multi-word fragment as typed with a space, a hyphen and no separator ('FAN COIL', 'FAN-COIL', 'FANCOIL').
+
+    The server-side LIKE is a literal match, so spacing variants in the free text would otherwise be missed; the local
+    regex still decides what really matches.
+    """
+    words = [w for w in re.split(r"[\s\-/]+", fragment.strip()) if w]
+    if len(words) < 2:
+        return [fragment]
+    return [" ".join(words), "-".join(words), "".join(words)]
+
+
 def like_clause(field, terms):
     frags = []
     for _, _, fragments in terms:
         for frag in fragments:
-            if frag not in frags:
-                frags.append(frag)
+            for variant in fragment_variants(frag):
+                if variant not in frags:
+                    frags.append(variant)
     return "(" + " OR ".join("upper(%s) like %s" % (field, q("%" + f + "%")) for f in frags) + ")"
 
 
@@ -324,7 +343,11 @@ NOW_APPROVED = {"approved", "paa approved"}
 BIS_DEAD = {"3"}
 BIS_CLOSED = {"U", "X"}
 BIS_PERMITTED = {"Q", "R"}
-BIS_APPROVED = {"K", "P"}
+BIS_APPROVED = {"E", "K", "P"}
+
+# permit_status values that mean the work permit was actually issued
+NOW_PERMIT_ISSUED = {"permit issued", "signed-off"}
+BIS_PERMIT_ISSUED = {"ISSUED", "RE-ISSUED", "SIGNED OFF"}
 
 
 def status_bucket_now(status):
@@ -449,15 +472,19 @@ def normalize_bis(row, terms):
 
 def normalize_now_permit(row):
     work_type = _clean(row.get("work_type"))
+    status = _clean(row.get("permit_status"))
     return {
         "key": _clean(row.get("job_filing_number")),
         "doc": "",
         "kind": "mechanical" if work_type.lower() in ("mechanical systems", "boiler equipment") else "other",
         "work_type": work_type,
+        "boiler": work_type.lower() == "boiler equipment",
         "permittee": _clean(row.get("applicant_business_name")),
         "license_type": _clean(row.get("permittee_s_license_type")).upper(),
         "issued": iso(row.get("issued_date")),
-        "status": _clean(row.get("permit_status")),
+        "status": status,
+        "is_issued": status.lower() in NOW_PERMIT_ISSUED,
+        "seq": _clean(row.get("work_permit")),   # tiebreaker for permits issued on the same day
         "phone": "",
     }
 
@@ -466,15 +493,19 @@ def normalize_bis_permit(row):
     ptype = _clean(row.get("permit_type")).upper()
     sub = _clean(row.get("permit_subtype")).upper()
     mech = ptype == "EW" and sub == "MH"
+    status = _clean(row.get("permit_status"))
     return {
         "key": _clean(row.get("job__")),
         "doc": _clean(row.get("job_doc___")),
         "kind": "mechanical" if mech else "other",
         "work_type": "%s/%s" % (ptype, sub) if sub else ptype,
+        "boiler": False,
         "permittee": _clean(row.get("permittee_s_business_name")),
         "license_type": _clean(row.get("permittee_s_license_type")).upper(),
         "issued": iso(row.get("issuance_date")),
-        "status": _clean(row.get("permit_status")),
+        "status": status,
+        "is_issued": status.upper() in BIS_PERMIT_ISSUED,   # IN PROCESS and REVOKED are not issued
+        "seq": _clean(row.get("permit_sequence__")).zfill(6),
         "phone": _clean(row.get("permittee_s_phone__")),
     }
 
@@ -496,10 +527,12 @@ def fetch_permits(records, max_rows=20000):
         for i in range(0, len(keys), ID_BATCH):
             batch = keys[i:i + ID_BATCH]
             try:
-                rows = fetch_all(dataset, {"$where": _in_clause(field, batch)}, order, max_rows)
+                rows, truncated = fetch_all(dataset, {"$where": _in_clause(field, batch)}, order, max_rows)
             except FetchError as exc:
                 errors.append(str(exc))
                 continue
+            if truncated:
+                errors.append("%s: permit rows truncated at --max-rows %d" % (dataset, max_rows))
             for row in rows:
                 p = norm(row)
                 if p["key"]:
@@ -516,15 +549,25 @@ def fetch_permits(records, max_rows=20000):
 def attach_permits(rec, permits, lookup_failed=False):
     """Fill in the permit/contractor answers, the stage and the verify flag on a normalized record."""
     permits = list(permits or [])
-    mech = [p for p in permits if p["kind"] == "mechanical" and p["permittee"]]
+    # only issued permits count (a legacy permit that is IN PROCESS or REVOKED is not an issued work permit)
+    permits = [p for p in permits if p.get("is_issued", True)]
+    related = []
     if rec["source"] == "dob_bis" and rec.get("_doc"):
-        same_doc = [p for p in mech if p["doc"] == rec["_doc"]]
-        mech = same_doc or mech
-    gc = [p for p in permits if p["license_type"] == "GC" and p["permittee"]]
-    mech.sort(key=lambda p: p["issued"] or "", reverse=True)
-    gc.sort(key=lambda p: p["issued"] or "", reverse=True)
+        # a permit on a different document of the same job is a hint, never this filing's answer
+        related = [p for p in permits if p["kind"] == "mechanical" and p["permittee"] and p["doc"] != rec["_doc"]]
+        permits = [p for p in permits if not p["doc"] or p["doc"] == rec["_doc"]]
+    mech = [p for p in permits if p["kind"] == "mechanical" and p["permittee"]]
+    # the general contractor is never read off a mechanical permit
+    gc = [p for p in permits if p["kind"] != "mechanical" and p["permittee"]
+          and (p["license_type"] == "GC" or p["work_type"].lower() == "general construction")]
+    order = lambda p: (p["issued"] or "", p.get("seq", ""))
+    mech.sort(key=order, reverse=True)
+    gc.sort(key=order, reverse=True)
+    related.sort(key=order, reverse=True)
 
     rec["permits_found"] = len(permits)
+    rec["related_mechanical_contractor"] = related[0]["permittee"] if related else ""
+    rec["related_mechanical_doc"] = related[0]["doc"] if related else ""
     rec["mechanical_contractor"] = mech[0]["permittee"] if mech else ""
     rec["mechanical_contractor_license"] = mech[0]["license_type"] if mech else ""
     rec["mechanical_permit_date"] = mech[0]["issued"] if mech else ""
@@ -558,6 +601,11 @@ def attach_permits(rec, permits, lookup_failed=False):
     elif rec["work_permit_issued"]:
         reasons.append("work permit issued but no mechanical permittee found; "
                        "contractor award and equipment buy cannot be determined")
+    if mech and mech[0].get("boiler"):
+        reasons.append("the mechanical permittee is on a Boiler Equipment permit; it may not cover the HVAC equipment")
+    if rec["related_mechanical_contractor"]:
+        reasons.append("a mechanical permit on another document of this job (%s) names %s; related, not counted"
+                       % (rec["related_mechanical_doc"], rec["related_mechanical_contractor"]))
     if rec["equipment_hints"]:
         reasons.append("description hints equipment may be chosen or like-for-like (%s)"
                        % ", ".join(rec["equipment_hints"]))
@@ -581,7 +629,7 @@ def public_record(rec):
              "filing_rep", "matched_terms", "equipment_hints", "plans_approved", "work_permit_issued",
              "gc_named", "general_contractor", "general_contractor_permit_date", "mech_contractor_named",
              "mechanical_contractor", "mechanical_contractor_license", "mechanical_permit_date",
-             "permits_found", "description"]
+             "related_mechanical_contractor", "permits_found", "description"]
     out = {k: rec[k] for k in order if k in rec}
     for k in ("change", "previous_status", "previous_stage"):
         if k in rec:
@@ -617,7 +665,7 @@ def collect_now(since, terms, boroughs, basis, max_rows):
     where = ["mechanical_systems_work_type_='YES'", date_clause, like_clause("job_description", terms)]
     if boroughs:
         where.append("upper(borough) in (%s)" % ",".join(q(b) for b in boroughs))
-    return fetch_all(DS_NOW_FILINGS, {"$where": " AND ".join(where)}, "job_filing_number", max_rows)
+    return fetch_all(DS_NOW_FILINGS, {"$where": " AND ".join(where)}, "job_filing_number", max_rows)   # (rows, truncated)
 
 
 def collect_bis(since, today, terms, boroughs, basis, max_rows):
@@ -626,15 +674,23 @@ def collect_bis(since, today, terms, boroughs, basis, max_rows):
     where = ["mechanical='X'", "(%s)" % months, like_clause("job_description", terms)]
     if boroughs:
         where.append("upper(borough) in (%s)" % ",".join(q(b) for b in boroughs))
-    rows = fetch_all(DS_BIS_FILINGS, {"$where": " AND ".join(where)}, "job__, doc__", max_rows)
+    rows, truncated = fetch_all(DS_BIS_FILINGS, {"$where": " AND ".join(where)}, "job__, doc__", max_rows)
     # the text dates cannot be compared on the server, so the window is applied here
-    return [r for r in rows if (parse_date(r.get(field)) or dt.date.min) >= since]
+    return [r for r in rows if (parse_date(r.get(field)) or dt.date.min) >= since], truncated
 
 
-def build_records(args, today=None, warnings=None):
-    """Fetch, normalize, filter, join permits, classify, sort. Returns (records, warnings)."""
+def build_records(args, today=None, warnings=None, health=None):
+    """Fetch, normalize, filter, join permits, classify, sort. Returns (records, warnings).
+
+    health (optional dict) is filled with why the result may be incomplete: "incomplete" (a filings source failed or
+    was cut off at --max-rows, or the permit lookup failed) and "no_permits" (the permit join was skipped), each a
+    list of short reasons. `new` uses it to decide whether the seen-state may be saved.
+    """
     today = today or _today()
     warnings = warnings if warnings is not None else []
+    health = health if health is not None else {}
+    health.setdefault("incomplete", [])
+    health.setdefault("no_permits", [])
     since = today - dt.timedelta(days=args.days)
     terms = build_terms(args.keyword_list)
     boroughs = parse_boroughs(args.borough)
@@ -644,10 +700,15 @@ def build_records(args, today=None, warnings=None):
         ("DOB BIS", lambda: collect_bis(since, today, terms, boroughs, args.basis, args.max_rows), normalize_bis),
     ):
         try:
-            rows = loader()
+            rows, truncated = loader()
         except FetchError as exc:
             warnings.append("%s filings unavailable: %s" % (name, exc))
+            health["incomplete"].append("%s filings unavailable" % name)
             continue
+        if truncated:
+            warnings.append("%s filings truncated at --max-rows %d: the result is incomplete; raise --max-rows or "
+                            "narrow --days/--borough" % (name, args.max_rows))
+            health["incomplete"].append("%s filings truncated" % name)
         for row in rows:
             rec = norm(row, terms)
             if rec["matched_terms"] and rec["job_id"]:
@@ -668,10 +729,13 @@ def build_records(args, today=None, warnings=None):
         records = [r for r in records if r["cost"] is None or r["cost"] >= args.min_cost]
 
     permits, error, lookup_failed = {"dob_now": {}, "dob_bis": {}}, "", False
-    if records and not args.no_permits:
+    if args.no_permits:
+        health["no_permits"].append("--no-permits")
+    elif records:
         permits, error = fetch_permits(records, args.max_rows)
         if error:
             warnings.append("permit lookup problem: %s" % error)
+            health["incomplete"].append("permit lookup failed")
             lookup_failed = True
     for rec in records:
         attach_permits(rec, permits[rec["source"]].get(rec["_join_key"], []), lookup_failed or args.no_permits)
@@ -716,14 +780,21 @@ def state_key(rec):
     return "%s:%s" % (rec["source"], rec["job_id"])
 
 
-def diff_against_state(records, state, today=None):
-    """Return (reported, new_state). reported = records flagged change=NEW or STATUS_CHANGE (original order)."""
+def diff_against_state(records, state, today=None, limit=0):
+    """Return (reported, new_state). reported = records flagged change=NEW or STATUS_CHANGE (original order).
+
+    With limit > 0 at most that many rows are reported, and only those rows are written to the new state: a NEW row
+    past the limit is not recorded and a changed row past the limit keeps its old entry, so the next run reports it.
+    """
     today = today or _today()
     seen = dict(state.get("seen", {}))
     reported = []
     for rec in records:
         key = state_key(rec)
         prev = seen.get(key)
+        is_news = prev is None or prev.get("status") != rec["status"] or prev.get("stage") != rec["stage"]
+        if is_news and limit and len(reported) >= limit:
+            continue
         if prev is None:
             rec["change"] = "NEW"
             reported.append(rec)
@@ -830,7 +901,7 @@ def render_text(records, warnings, title, extra_lines=None):
 def emit(records, warnings, args, title, extra=None, extra_lines=None):
     shown = records[:args.limit] if args.limit else records
     if args.json:
-        print(render_json(shown, warnings, dict(extra or {}, total_before_limit=len(records))))
+        print(render_json(shown, warnings, dict({"total_before_limit": len(records)}, **(extra or {}))))
     elif args.csv:
         sys.stdout.write(render_csv(shown))
         for w in warnings:
@@ -880,30 +951,44 @@ def run(argv=None):
     if args.days < 1:
         raise SystemExit("error: --days must be at least 1")
     args.keyword_list = [k for k in (x.strip() for x in args.keywords.split(",")) if k]
-    records, warnings = build_records(args)
+    health = {}
+    records, warnings = build_records(args, health=health)
 
     if args.verb == "scan":
         emit(records, warnings, args, "NYC DOB mechanical filings, last %d days (%s)" % (args.days, args.basis))
         return 0
 
     state, existed = load_state(args.state)
-    reported, new_state = diff_against_state(records, state)
+    reported, new_state = diff_against_state(records, state, limit=args.limit)
+    # more changes than --limit: the rest are neither shown nor recorded, so the next run reports them
+    all_news, _ = diff_against_state([dict(r) for r in records], state)
+    deferred = len(all_news) - len(reported)
+    # a partial or permit-less result must not move the baseline: stages computed from it could be wrong
+    skip = []
+    if health["incomplete"]:
+        skip.append("; ".join(health["incomplete"]))
+    if health["no_permits"]:
+        skip.append("permit join skipped (--no-permits), so stages are unverified")
     extra = {"baseline": not existed, "state": os.path.expanduser(args.state), "new_count": sum(
         1 for r in reported if r["change"] == "NEW"), "changed_count": sum(
-        1 for r in reported if r["change"] == "STATUS_CHANGE"), "total_matching": len(records)}
+        1 for r in reported if r["change"] == "STATUS_CHANGE"), "total_matching": len(records),
+        "deferred_count": deferred, "total_before_limit": len(reported) + deferred,
+        "state_saved": not (args.dry_run or skip)}
     lines = []
     if not existed:
         lines.append("First check: no state file yet, so everything matching is reported as NEW. "
                      "From the next run only new filings and status changes appear.")
     lines.append("%d new, %d status changes, %d matching in total." % (
         extra["new_count"], extra["changed_count"], len(records)))
+    if deferred:
+        lines.append("%d more new or changed filings were held back by --limit; they are not marked seen and will "
+                     "be reported on the next run." % deferred)
     emit(reported, warnings, args, "NYC DOB mechanical filings: new and changed, last %d days" % args.days,
          extra, lines)
-    # a partial fetch must not mark rows as seen that were never reported, so skip saving when sources failed
     if args.dry_run:
         return 0
-    if any("unavailable" in w for w in warnings):
-        print("WARNING: a source was unavailable, so the state file was not updated.", file=sys.stderr)
+    if skip:
+        print("WARNING: the state file was not updated (%s)." % "; ".join(skip), file=sys.stderr)
         return 0
     save_state(args.state, new_state)
     return 0

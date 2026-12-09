@@ -178,8 +178,23 @@ class Keywords(unittest.TestCase):
 
     def test_server_filter_is_a_quoted_like_clause(self):
         clause = dob.like_clause("job_description", dob.build_terms(["o'neil unit"]))
-        self.assertEqual(clause, "(upper(job_description) like '%O''NEIL UNIT%')")
+        self.assertEqual(clause, "(upper(job_description) like '%O''NEIL UNIT%' OR upper(job_description) like "
+                                 "'%O''NEIL-UNIT%' OR upper(job_description) like '%O''NEILUNIT%')")
         self.assertIn("like '%PTAC%'", dob.like_clause("job_description", TERMS))
+
+    def test_server_filter_covers_spacing_variants_for_defaults_and_custom_keywords(self):
+        default = dob.like_clause("job_description", TERMS)
+        for frag in ("FAN COIL", "FAN-COIL", "FANCOIL", "HEAT PUMP", "HEAT-PUMP", "HEATPUMP", "PACKAGED TERMINAL",
+                     "PACKAGEDTERMINAL", "WATER-SOURCE", "WATERSOURCE", "VARIABLE REFRIGERANT", "VARIABLE-REFRIGERANT"):
+            self.assertIn("like '%" + frag + "%'", default)
+        custom = dob.like_clause("job_description", dob.build_terms(["cooling  tower", "chiller"]))
+        for frag in ("COOLING TOWER", "COOLING-TOWER", "COOLINGTOWER", "CHILLER"):
+            self.assertIn("like '%" + frag + "%'", custom)
+        self.assertEqual(custom.count("CHILLER"), 1)
+        # the local regex stays the judge of what really matches
+        terms = dob.build_terms(["cooling tower"])
+        for text in ("COOLINGTOWER replaced", "cooling-tower", "Cooling   Tower"):
+            self.assertEqual(dob.match_terms(text, terms), ["cooling tower"])
 
     def test_equipment_hints(self):
         self.assertIn("existing", dob.equipment_hints("Replace existing units"))
@@ -262,6 +277,65 @@ class Stages(unittest.TestCase):
         self.assertEqual(rec["stage"], "permitted_contractor_named")
         plumbing = dob.normalize_bis_permit(bis_permit("1", ptype="PL", sub=""))
         self.assertEqual(plumbing["kind"], "other")
+
+    def test_general_contractor_is_never_read_off_a_mechanical_permit(self):
+        row = now_row(filing_status="Permit Entire", approved_date="2026-12-02T00:00:00.000")
+        only_mech = [dob.normalize_now_permit(now_permit("M01000001-I1", lic="GC", business="MECH CO"))]
+        rec = classified(dob.normalize_now(row, TERMS), only_mech)
+        self.assertEqual(rec["mechanical_contractor"], "MECH CO")
+        self.assertFalse(rec["gc_named"])
+        self.assertEqual(rec["general_contractor"], "")
+        both = only_mech + [dob.normalize_now_permit(now_permit("M01000001-I1", "General Construction", "BUILD CO", "GC"))]
+        rec = classified(dob.normalize_now(row, TERMS), both)
+        self.assertEqual((rec["general_contractor"], rec["mechanical_contractor"]), ("BUILD CO", "MECH CO"))
+        by_work_type = [dob.normalize_now_permit(now_permit("M01000001-I1", "General Construction", "BUILD CO", "R"))]
+        self.assertTrue(classified(dob.normalize_now(row, TERMS), by_work_type)["gc_named"])
+        bis = [dob.normalize_bis_permit(bis_permit("123456789", business="AIR CO", lic="GC"))]
+        rec = classified(dob.normalize_bis(bis_row(job_status="R"), TERMS), bis)
+        self.assertFalse(rec["gc_named"])
+
+    def test_legacy_other_doc_mechanical_permit_is_only_a_related_hint(self):
+        permits = [dob.normalize_bis_permit(bis_permit("123456789", business="OTHER DOC AIR", doc="02"))]
+        rec = classified(dob.normalize_bis(bis_row(), TERMS), permits)   # plan approved, doc 01
+        self.assertFalse(rec["mech_contractor_named"])
+        self.assertFalse(rec["work_permit_issued"])
+        self.assertEqual(rec["mechanical_contractor"], "")
+        self.assertEqual(rec["stage"], "approved_no_permit")
+        self.assertEqual(rec["related_mechanical_contractor"], "OTHER DOC AIR")
+        self.assertTrue(any("another document" in r and "OTHER DOC AIR" in r for r in rec["verify_reasons"]))
+
+    def test_legacy_permit_must_be_issued_to_count(self):
+        def stage_for(status):
+            p = bis_permit("123456789", business="SAME DOC AIR")
+            p["permit_status"] = status
+            rec = classified(dob.normalize_bis(bis_row(), TERMS), [dob.normalize_bis_permit(p)])
+            return rec["stage"], rec["work_permit_issued"]
+        self.assertEqual(stage_for("IN PROCESS"), ("approved_no_permit", False))
+        self.assertEqual(stage_for("REVOKED"), ("approved_no_permit", False))
+        self.assertEqual(stage_for("ISSUED"), ("permitted_contractor_named", True))
+        self.assertEqual(stage_for("RE-ISSUED"), ("permitted_contractor_named", True))
+
+    def test_legacy_status_e_is_approved(self):
+        rec = classified(dob.normalize_bis(bis_row(job_status="E", approved="", job_status_descrp="APPLICATION PROCESSED - NO PLAN EXAM"), TERMS))
+        self.assertTrue(rec["plans_approved"])
+        self.assertEqual(rec["stage"], "approved_no_permit")
+
+    def test_dob_now_permit_ties_break_on_the_work_permit_number(self):
+        def mech(seq, business):
+            row = now_permit("M01000001-I1", business=business)
+            row["work_permit"] = seq
+            return dob.normalize_now_permit(row)
+        row = now_row(filing_status="Permit Entire", approved_date="2026-12-02T00:00:00.000")
+        for order in ([mech("M01000001-I1-MH", "FIRST"), mech("M01000001-I1-MH2", "SECOND")],
+                      [mech("M01000001-I1-MH2", "SECOND"), mech("M01000001-I1-MH", "FIRST")]):
+            self.assertEqual(classified(dob.normalize_now(row, TERMS), order)["mechanical_contractor"], "SECOND")
+
+    def test_boiler_equipment_counts_as_mechanical_but_is_noted(self):
+        row = now_row(filing_status="Permit Entire", approved_date="2026-12-02T00:00:00.000")
+        rec = classified(dob.normalize_now(row, TERMS), [dob.normalize_now_permit(now_permit("M01000001-I1", "Boiler Equipment", "BOILER CO", "OB"))])
+        self.assertTrue(rec["mech_contractor_named"])
+        self.assertEqual(rec["stage"], "permitted_contractor_named")
+        self.assertTrue(any("Boiler Equipment" in r for r in rec["verify_reasons"]))
 
     def test_sort_is_stage_then_cost_descending(self):
         a = classified(dob.normalize_now(now_row(job_filing_number="A1", initial_cost="10000"), TERMS))
@@ -403,8 +477,36 @@ class EndToEnd(unittest.TestCase):
     def test_paging_collects_every_page(self):
         many = [now_row(job_filing_number="J%04d-I1" % i) for i in range(2500)]
         with mock.patch.object(dob, "fetch_json", FakeApi(now=many)):
-            rows = dob.fetch_all(dob.DS_NOW_FILINGS, {}, "job_filing_number")
+            rows, truncated = dob.fetch_all(dob.DS_NOW_FILINGS, {}, "job_filing_number")
         self.assertEqual(len(rows), 2500)
+        self.assertFalse(truncated)
+
+    def test_fetch_all_reports_truncation_only_when_more_rows_exist(self):
+        many = [now_row(job_filing_number="J%04d-I1" % i) for i in range(30)]
+        with mock.patch.object(dob, "fetch_json", FakeApi(now=many)):
+            rows, truncated = dob.fetch_all(dob.DS_NOW_FILINGS, {}, "job_filing_number", max_rows=20)
+            self.assertEqual((len(rows), truncated), (20, True))
+            rows, truncated = dob.fetch_all(dob.DS_NOW_FILINGS, {}, "job_filing_number", max_rows=30)
+            self.assertEqual((len(rows), truncated), (30, False))   # an exact fit is not a cut-off
+
+    def test_a_truncated_source_warns_and_marks_the_result_incomplete(self):
+        api = FakeApi(now=[now_row(job_filing_number="J%d-I1" % i) for i in range(5)])
+        health = {}
+        with mock.patch.object(dob, "fetch_json", api):
+            recs, warnings = dob.build_records(parse("scan", "--days", "7", "--max-rows", "3"), today=TODAY, health=health)
+        self.assertEqual(len(recs), 3)
+        self.assertTrue(any("DOB NOW filings truncated" in w for w in warnings))
+        self.assertIn("DOB NOW filings truncated", health["incomplete"])
+
+    def test_truncated_permit_rows_count_as_a_failed_lookup(self):
+        api = FakeApi(now=[now_row()], now_permits=[now_permit("M01000001-I1", "General Construction", "B%d" % i, "GC")
+                                                    for i in range(4)])
+        health = {}
+        with mock.patch.object(dob, "fetch_json", api):
+            recs, warnings = dob.build_records(parse("scan", "--days", "7", "--max-rows", "2"), today=TODAY, health=health)
+        self.assertTrue(any("permit lookup problem" in w and "truncated" in w for w in warnings))
+        self.assertIn("permit lookup failed", health["incomplete"])
+        self.assertTrue(recs[0]["verify"])
 
     def run_cli(self, api, *argv):
         return run_cli(api, *argv)
@@ -498,6 +600,56 @@ class SeenState(unittest.TestCase):
             doc = json.loads(out)
             self.assertEqual((doc["new_count"], doc["changed_count"]), (0, 1))
             self.assertEqual(doc["rows"][0]["previous_status"], "Plan Examiner Review")
+
+    def test_diff_with_a_limit_records_only_the_rows_it_reports(self):
+        batch = [self.rec("A1"), self.rec("B1"), self.rec("C1")]
+        reported, state = dob.diff_against_state(batch, {"seen": {}}, TODAY, limit=2)
+        self.assertEqual([r["job_id"] for r in reported], ["A1", "B1"])
+        self.assertEqual(sorted(state["seen"]), ["dob_now:A1", "dob_now:B1"])
+        # a changed row past the limit keeps its old entry, so it is reported again next time
+        _, base = dob.diff_against_state([self.rec("A1"), self.rec("B1")], {"seen": {}}, TODAY)
+        changed = [self.rec("A1", "Approved", approved_date="2026-12-08T00:00:00.000"),
+                   self.rec("B1", "Approved", approved_date="2026-12-08T00:00:00.000")]
+        reported, state = dob.diff_against_state(changed, base, TODAY, limit=1)
+        self.assertEqual([r["job_id"] for r in reported], ["A1"])
+        self.assertEqual(state["seen"]["dob_now:A1"]["status"], "Approved")
+        self.assertEqual(state["seen"]["dob_now:B1"]["status"], "Plan Examiner Review")
+
+    def test_new_with_a_limit_saves_only_the_emitted_rows(self):
+        api = FakeApi(now=[now_row(job_filing_number="A%d-I1" % i) for i in range(5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            _, out, _ = run_cli(api, "new", "--days", "7", "--limit", "2", "--state", str(state), "--json")
+            doc = json.loads(out)
+            self.assertEqual((doc["count"], doc["new_count"], doc["deferred_count"], doc["total_before_limit"]), (2, 2, 3, 5))
+            self.assertEqual(len(json.loads(state.read_text())["seen"]), 2)
+            _, out, _ = run_cli(api, "new", "--days", "7", "--limit", "10", "--state", str(state), "--json")
+            doc = json.loads(out)
+            self.assertEqual((doc["count"], doc["deferred_count"]), (3, 0))   # the held-back three, nothing lost
+            self.assertEqual(len(json.loads(state.read_text())["seen"]), 5)
+
+    def test_new_does_not_baseline_after_a_failed_permit_lookup_or_with_no_permits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            _, out, err = run_cli(FakeApi(now=[now_row()], fail=[dob.DS_NOW_PERMITS]), "new", "--state", str(state), "--json")
+            self.assertFalse(state.exists())
+            self.assertIn("state file was not updated", err)
+            self.assertIn("permit lookup failed", err)
+            self.assertFalse(json.loads(out)["state_saved"])
+            _, out, err = run_cli(FakeApi(now=[now_row()]), "new", "--state", str(state), "--no-permits", "--json")
+            self.assertFalse(state.exists())
+            self.assertIn("--no-permits", err)
+            run_cli(FakeApi(now=[now_row()]), "new", "--state", str(state), "--json")
+            self.assertTrue(state.exists())
+
+    def test_new_does_not_baseline_a_truncated_fetch(self):
+        api = FakeApi(now=[now_row(job_filing_number="A%d-I1" % i) for i in range(5)])
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            _, out, err = run_cli(api, "new", "--days", "7", "--max-rows", "3", "--state", str(state), "--json")
+            self.assertFalse(state.exists())
+            self.assertIn("truncated", err)
+            self.assertTrue(any("truncated" in w for w in json.loads(out)["warnings"]))
 
     def test_dry_run_and_outage_leave_the_state_alone(self):
         with tempfile.TemporaryDirectory() as tmp:
