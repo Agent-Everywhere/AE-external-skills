@@ -337,14 +337,17 @@ class Stages(unittest.TestCase):
         self.assertEqual(rec["stage"], "permitted_contractor_named")
         self.assertTrue(any("Boiler Equipment" in r for r in rec["verify_reasons"]))
 
-    def test_sort_is_stage_then_cost_descending(self):
+    def test_sort_is_scope_then_cost_then_recency_and_stage_is_only_a_tiebreak(self):
         a = classified(dob.normalize_now(now_row(job_filing_number="A1", initial_cost="10000"), TERMS))
         b = classified(dob.normalize_now(now_row(job_filing_number="B1", initial_cost="900000"), TERMS))
         c = classified(dob.normalize_now(now_row(job_filing_number="C1", filing_status="Approved",
                                                  approved_date="2026-12-02T00:00:00.000", initial_cost="5000000"), TERMS))
         d = classified(dob.normalize_now(now_row(job_filing_number="D1", initial_cost=""), TERMS))
-        ordered = [r["job_id"] for r in sorted([c, a, d, b], key=dob.sort_key)]
-        self.assertEqual(ordered, ["B1", "A1", "D1", "C1"])
+        ordered = [r["job_id"] for r in sorted([a, b, d, c], key=dob.sort_key)]
+        self.assertEqual(ordered, ["C1", "B1", "A1", "D1"])   # all multi-unit: an approved job is not demoted below filed
+        e = classified(dob.normalize_now(now_row(job_filing_number="E1", initial_cost="1000", filing_date="2026-12-08T00:00:00.000"), TERMS))
+        f = classified(dob.normalize_now(now_row(job_filing_number="F1", initial_cost="1000", filing_date="2026-12-01T00:00:00.000"), TERMS))
+        self.assertEqual([r["job_id"] for r in sorted([f, e], key=dob.sort_key)], ["E1", "F1"])   # recency after cost
 
 
 class PublicOwners(unittest.TestCase):
@@ -424,9 +427,9 @@ class EndToEnd(unittest.TestCase):
         recs, warnings = self.build(self.fixtures(), "scan", "--days", "7")
         self.assertEqual(warnings, [])
         ids = [r["job_id"] for r in recs]
-        self.assertEqual(ids, ["M01000001-I1", "123456789-01", "M01000002-I1"])
-        self.assertEqual([r["stage"] for r in recs], ["filed_open", "approved_no_permit", "permitted_contractor_named"])
-        named = recs[2]
+        self.assertEqual(ids, ["M01000002-I1", "M01000001-I1", "123456789-01"])   # same scope: cost, then recency
+        self.assertEqual([r["stage"] for r in recs], ["permitted_contractor_named", "filed_open", "approved_no_permit"])
+        named = recs[0]
         self.assertEqual(named["mechanical_contractor"], "EXAMPLE MECHANICAL INC")
         self.assertEqual(named["general_contractor"], "EXAMPLE BUILDERS")
         self.assertTrue(named["verify"])
@@ -524,10 +527,14 @@ class EndToEnd(unittest.TestCase):
     def test_scan_csv_and_text(self):
         _, out, _ = self.run_cli(self.fixtures(), "scan", "--days", "7", "--csv")
         lines = out.strip().splitlines()
-        self.assertTrue(lines[0].startswith("source,job_id,stage"))
+        self.assertTrue(lines[0].startswith("source,job_id,scope,stage"))
+        for column in ("applicant_name", "applicant_title", "applicant_license", "applicant_business", "owner_business",
+                       "filing_representative", "work_on_floor", "portal_url"):
+            self.assertIn(column, lines[0].split(","))
         self.assertEqual(len(lines), 4)
         _, text, _ = self.run_cli(self.fixtures(), "scan", "--days", "7")
-        self.assertIn("== filed_open ==", text)
+        self.assertIn("== multi-unit ==", text)
+        self.assertIn("stage: filed_open", text)
         self.assertIn("[VERIFY]", text)
 
 
@@ -562,7 +569,7 @@ class SeenState(unittest.TestCase):
         a = classified(dob.normalize_now(now_row(job_filing_number="123456789-01"), TERMS))
         b = classified(dob.normalize_bis(bis_row(), TERMS))
         _, state = dob.diff_against_state([a, b], {"seen": {}}, TODAY)
-        self.assertEqual(sorted(state["seen"]), ["dob_bis:123456789-01", "dob_now:123456789-01"])
+        self.assertEqual(sorted(state["seen"]), ["dob_bis:123456789", "dob_now:123456789-01"])
 
     def test_old_entries_expire(self):
         old = {"seen": {"dob_now:OLD": {"status": "x", "stage": "filed_open", "last_seen": "2024-01-01"}}}
@@ -695,7 +702,7 @@ class Helpers(unittest.TestCase):
             self.assertEqual(dob.fetch_json(dob.DS_NOW_FILINGS, {"$limit": 1}), [{"a": 1}])
         self.assertEqual(len(calls), 3)
         self.assertEqual(sleep.call_count, 2)
-        self.assertEqual(calls[0].get_header("User-agent"), "nyc-dob-mechanical-filings/0.1")
+        self.assertEqual(calls[0].get_header("User-agent"), "nyc-dob-mechanical-filings/0.2")
         self.assertTrue(calls[0].full_url.startswith("https://data.cityofnewyork.us/resource/w9ak-ipjd.json?"))
 
     def test_fetch_gives_up_and_does_not_retry_a_client_error(self):
@@ -719,7 +726,427 @@ class Helpers(unittest.TestCase):
     def test_the_script_uses_only_the_standard_library_and_one_host(self):
         text = SCRIPT.read_text()
         self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(requests|httpx|aiohttp|pandas|numpy|bs4|lxml)\b")
-        self.assertEqual(sorted(set(re.findall(r"https?://([a-z0-9.\-]+)", text))), ["data.cityofnewyork.us"])
+        # two open-data hosts are fetched; the DOB NOW portal address is only printed for the user to click
+        self.assertEqual(sorted(set(re.findall(r"https?://([a-z0-9.\-]+)", text))),
+                         ["a810-dobnow.nyc.gov", "data.cityofnewyork.us", "data.ny.gov"])
+        self.assertEqual(dob.BASE % "x", "https://data.cityofnewyork.us/resource/x.json")
+
+
+class ScopeClassification(unittest.TestCase):
+    def test_description_cues(self):
+        cases = [
+            ("Install PTAC units in APT 7C on the 7th floor.", "single-unit"),
+            ("Interior renovation of apartment PH4. PTAC replacement.", "single-unit"),
+            ("Replace heat pump at unit 12B", "single-unit"),
+            ("Replace PTAC on floors 2 to 17.", "building"),
+            ("Install fan coil units in all guest rooms.", "building"),
+            ("Building-wide PTAC replacement.", "building"),
+            ("Replace the hotel's PTAC units", "building"),
+            ("Replace existing risers and fan coils.", "building"),
+            ("Install new PTAC units in 12 apartments.", "multi-unit"),
+            ("Install PTAC in 60 apartments.", "building"),
+            ("Replace fan coil units, 3 tons each.", "multi-unit"),
+        ]
+        for text, want in cases:
+            with self.subTest(text=text):
+                self.assertEqual(dob.classify_scope(text)[0], want)
+
+    def test_a_named_apartment_beats_a_weak_building_word_but_not_a_strong_one(self):
+        self.assertEqual(dob.classify_scope("Replace fan coil in apartment 4F and relocate riser")[0], "single-unit")
+        self.assertEqual(dob.classify_scope("PTAC in apartment 4F and all units on the roof")[0], "building")
+
+    def test_the_word_phase_is_not_a_penthouse(self):
+        self.assertNotEqual(dob.classify_scope("New fan coils, Phase 2 of the renovation")[0], "single-unit")
+
+    def test_floors_text_and_unit_counts_are_hints(self):
+        self.assertEqual(dob.classify_scope("Install PTAC", "Floor Number(s) 2 through 17")[0], "building")
+        self.assertEqual(dob.classify_scope("Install PTAC", "Floor Number(s) 2 through 3")[0], "multi-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC", "Floor Number(s) 7 through 7")[0], "multi-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC in 40 units", "", 45)[0], "building")
+        self.assertEqual(dob.classify_scope("Install PTAC in 6 units", "", 45)[0], "multi-unit")
+
+    def test_owner_type_only_decides_when_the_text_is_silent(self):
+        self.assertEqual(dob.classify_scope("Install PTAC", "", None, "Condo Unit Owner or Co-Op Tenant-shareholder")[0], "single-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC", "", None, "Individual")[0], "single-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC", "Floor Number(s) 2 through 5", 80, "Partnership")[0], "building")
+        self.assertEqual(dob.classify_scope("Install PTAC", "", None, "Corporation")[0], "multi-unit")
+        self.assertEqual(dob.classify_scope("Install PTAC in apartments 2A and 3B", "", None, "Individual")[0], "multi-unit")
+        self.assertEqual(dob.classify_scope("Replace PTAC on floors 2 to 17", "", None, "Individual")[0], "building")
+
+    def test_records_carry_scope_floor_and_unit_fields(self):
+        rec = dob.normalize_now(now_row(work_on_floor="Floor Number(s) 2 through 17", existing_dwelling_units="120",
+                                        proposed_dwelling_units="118", job_description="Replace PTAC units."), TERMS)
+        self.assertEqual((rec["scope"], rec["work_on_floor"], rec["existing_dwelling_units"], rec["proposed_dwelling_units"]),
+                         ("building", "Floor Number(s) 2 through 17", 120, 118))
+        self.assertEqual(rec["portal_url"], dob.PORTAL_URL)
+        self.assertIsNone(rec["equipment"])
+
+
+class ScopeRanking(unittest.TestCase):
+    def fixtures(self):
+        return FakeApi(now=[
+            now_row(job_filing_number="S1-I1", initial_cost="900000", job_description="Install PTAC in APT 7C."),
+            now_row(job_filing_number="B1-I1", initial_cost="20000", job_description="Replace PTAC on floors 2 to 17.",
+                    filing_status="Permit Entire", approved_date="2026-12-02T00:00:00.000"),
+            now_row(job_filing_number="M1-I1", initial_cost="500000", job_description="Install PTAC in 12 apartments."),
+            now_row(job_filing_number="B2-I1", initial_cost="800000", job_description="PTAC in all guest rooms."),
+        ])
+
+    def build(self, *argv):
+        with mock.patch.object(dob, "fetch_json", self.fixtures()):
+            return dob.build_records(parse("scan", "--days", "7", *argv), today=TODAY)[0]
+
+    def test_buildings_rank_before_single_units_and_single_units_are_kept(self):
+        recs = self.build()
+        self.assertEqual([r["job_id"] for r in recs], ["B2-I1", "B1-I1", "M1-I1", "S1-I1"])
+        self.assertEqual([r["scope"] for r in recs], ["building", "building", "multi-unit", "single-unit"])
+        # a permitted building job still outranks the bigger single-unit job
+        self.assertEqual(recs[1]["stage"], "permitted_no_mech_contractor")
+
+    def test_scope_filter(self):
+        for flag, want in (("building", ["B2-I1", "B1-I1"]), ("multi", ["M1-I1"]), ("single", ["S1-I1"])):
+            with self.subTest(scope=flag):
+                self.assertEqual([r["job_id"] for r in self.build("--scope", flag)], want)
+
+    def test_json_counts_by_scope_and_text_headings(self):
+        code, out, _ = run_cli(self.fixtures(), "scan", "--days", "7", "--json")
+        self.assertEqual(json.loads(out)["by_scope"], {"building": 2, "multi-unit": 1, "single-unit": 1})
+        _, text, _ = run_cli(self.fixtures(), "scan", "--days", "7")
+        self.assertLess(text.index("== building =="), text.index("== single-unit =="))
+        self.assertIn("status: Permit Entire", text)   # the filing status is shown verbatim
+
+
+class JobGrouping(unittest.TestCase):
+    def test_filings_with_one_base_number_become_one_row(self):
+        api = FakeApi(now=[
+            now_row(job_filing_number="M01320833-P2", filing_status="Approved", approved_date="2026-12-02T00:00:00.000",
+                    initial_cost="50000"),
+            now_row(job_filing_number="M01320833-S1", filing_status="Permit Entire", approved_date="2026-12-02T00:00:00.000",
+                    initial_cost="70000"),
+            now_row(job_filing_number="M09999999-I1"),
+        ])
+        with mock.patch.object(dob, "fetch_json", api):
+            recs, _ = dob.build_records(parse("scan", "--days", "7"), today=TODAY)
+        self.assertEqual(len(recs), 2)
+        job = next(r for r in recs if r["base_job"] == "M01320833")
+        self.assertEqual(job["filing_count"], 2)
+        self.assertEqual(job["job_id"], "M01320833-S1")          # the furthest-along filing represents the job
+        self.assertEqual(job["status"], "Permit Entire")
+        self.assertEqual(job["cost"], 70000.0)
+        by_number = {f["job_filing_number"]: f for f in job["filings"]}
+        self.assertEqual(by_number["M01320833-P2"]["status"], "Approved")
+        self.assertEqual(by_number["M01320833-S1"]["kind"], "subsequent")
+        self.assertEqual(by_number["M01320833-P2"]["kind"], "post-approval amendment")
+        self.assertTrue(all(f["mechanical_systems"] for f in job["filings"]))
+
+    def test_a_withdrawn_filing_does_not_represent_a_live_job(self):
+        api = FakeApi(now=[now_row(job_filing_number="M01-I1", filing_status="Filing Withdrawn"),
+                           now_row(job_filing_number="M01-P1")])
+        with mock.patch.object(dob, "fetch_json", api):
+            recs, _ = dob.build_records(parse("scan", "--days", "7"), today=TODAY)
+        self.assertEqual([(r["job_id"], r["filing_count"]) for r in recs], [("M01-P1", 1)])
+
+    def test_state_is_keyed_by_job_and_reads_the_old_filing_keyed_state(self):
+        rec = classified(dob.normalize_now(now_row(job_filing_number="M01320833-S1"), TERMS))
+        self.assertEqual(dob.state_key(rec), "dob_now:M01320833")
+        old = {"seen": {"dob_now:M01320833-S1": {"status": rec["status"], "stage": rec["stage"], "first_seen": "2026-12-01"}}}
+        reported, state = dob.diff_against_state([rec], old, TODAY)
+        self.assertEqual(reported, [])
+        self.assertIn("dob_now:M01320833", state["seen"])
+
+
+class MechanicalScope(unittest.TestCase):
+    def test_only_the_mechanical_systems_part_is_kept(self):
+        api = FakeApi(now=[now_row(job_filing_number="A1-I1"),
+                           now_row(job_filing_number="A1-S1", mechanical_systems_work_type_="NO")],
+                      bis=[bis_row(job__="555", mechanical="")])
+        with mock.patch.object(dob, "fetch_json", api):
+            recs, _ = dob.build_records(parse("scan", "--days", "7"), today=TODAY)
+        self.assertEqual([f["job_filing_number"] for r in recs for f in r["filings"]], ["A1-I1"])
+
+    def test_an_ms_permit_suffix_counts_as_a_mechanical_permit(self):
+        row = now_permit("M01000001-I1", "General Construction", "SUFFIX CO")
+        row["work_permit"] = "M01000001-I1-MS"
+        self.assertEqual(dob.normalize_now_permit(row)["kind"], "mechanical")
+
+
+class FlexibleSearch(unittest.TestCase):
+    def fixtures(self):
+        return FakeApi(now=[
+            now_row(job_filing_number="A1-I1", owner_s_business_name="ALPHA REALTY LLC", initial_cost="900000",
+                    house_no="50", street_name="WEST 36 STREET", applicant_business_name="ACME ENGINEERING PC"),
+            now_row(job_filing_number="B1-I1", owner_s_business_name="BETA HOLDINGS", initial_cost="30000",
+                    house_no="7", street_name="BROADWAY", applicant_last_name="Zed", applicant_business_name="ZED PE"),
+        ])
+
+    def ids(self, *argv):
+        with mock.patch.object(dob, "fetch_json", self.fixtures()):
+            recs, warnings = dob.build_records(parse("scan", "--days", "7", *argv), today=TODAY)
+        return [r["job_id"] for r in recs]
+
+    def test_owner_applicant_address_and_cost_filters(self):
+        self.assertEqual(self.ids("--owner", "alpha"), ["A1-I1"])
+        self.assertEqual(self.ids("--owner", "gamma, beta"), ["B1-I1"])
+        self.assertEqual(self.ids("--applicant", "acme eng"), ["A1-I1"])
+        self.assertEqual(self.ids("--applicant", "Zed"), ["B1-I1"])
+        self.assertEqual(self.ids("--address", "50 W 36th St"), ["A1-I1"])
+        self.assertEqual(self.ids("--max-cost", "100000"), ["B1-I1"])
+        self.assertEqual(self.ids("--min-cost", "100000", "--max-cost", "1000000"), ["A1-I1"])
+
+    def test_since_and_until_replace_days_and_reach_the_server(self):
+        api = self.fixtures()
+        with mock.patch.object(dob, "fetch_json", api):
+            dob.build_records(parse("scan", "--since", "2026-11-01", "--until", "2026-11-30", "--basis", "filed"), today=TODAY)
+        where = [p["$where"] for ds, p in api.calls if ds == dob.DS_NOW_FILINGS][0]
+        self.assertIn("filing_date >= '2026-11-01T00:00:00'", where)
+        self.assertIn("filing_date < '2026-12-01T00:00:00'", where)
+        bis_where = [p["$where"] for ds, p in api.calls if ds == dob.DS_BIS_FILINGS][0]
+        self.assertIn("pre__filing_date like '11/%/2026'", bis_where)
+        self.assertNotIn("12/%/2026", bis_where)
+
+    def test_the_legacy_window_is_cut_at_until(self):
+        api = FakeApi(bis=[bis_row(job__="1", pre__filing_date="11/20/2026", latest_action_date="11/20/2026"),
+                           bis_row(job__="2", pre__filing_date="12/05/2026", latest_action_date="12/05/2026")])
+        with mock.patch.object(dob, "fetch_json", api):
+            recs, _ = dob.build_records(parse("scan", "--since", "2026-11-01", "--until", "2026-11-30"), today=TODAY)
+        self.assertEqual([r["base_job"] for r in recs], ["1"])
+
+    def test_bad_windows(self):
+        with self.assertRaises(SystemExit):
+            parse("scan", "--since", "not-a-date")
+        with self.assertRaises(SystemExit), mock.patch.object(dob, "fetch_json", FakeApi()):
+            dob.build_records(parse("scan", "--since", "2026-12-08", "--until", "2026-12-01"), today=TODAY)
+
+    def test_all_boroughs_and_a_long_window_warns_but_runs(self):
+        self.assertEqual(dob.parse_boroughs("all"), [])
+        api = self.fixtures()
+        with mock.patch.object(dob, "fetch_json", api):
+            _, warnings = dob.build_records(parse("scan", "--days", "400", "--borough", "all"), today=TODAY)
+        self.assertTrue(any("engineer-partnership" in w for w in warnings))
+        where = [p["$where"] for ds, p in api.calls if ds == dob.DS_NOW_FILINGS][0]
+        self.assertNotIn("borough", where)
+
+    def test_keywords_replace_the_defaults(self):
+        api = FakeApi(now=[now_row(job_description="Install PTAC units."), now_row(job_filing_number="X1-I1", job_description="Install ductless split.")])
+        with mock.patch.object(dob, "fetch_json", api):
+            recs, _ = dob.build_records(parse("scan", "--days", "7", "--keywords", "ductless split"), today=TODAY)
+        self.assertEqual([r["job_id"] for r in recs], ["X1-I1"])
+
+
+class EngineerRollup(unittest.TestCase):
+    def rows(self):
+        return FakeApi(now=[
+            now_row(job_filing_number="A1-I1", initial_cost="100000", filing_date="2026-12-01T00:00:00.000",
+                    job_description="Replace PTAC on floors 2 to 17."),
+            now_row(job_filing_number="B1-I1", initial_cost="50000", filing_date="2026-12-06T00:00:00.000",
+                    applicant_business_name="Example Engineering, P.C.", job_description="PTAC in APT 3C."),
+            now_row(job_filing_number="C1-I1", initial_cost="", applicant_first_name="Una", applicant_last_name="Other",
+                    applicant_business_name="OTHER ENGINEERS LLC", applicant_license="999", owner_s_business_name="C OWNER LLC"),
+        ])
+
+    def test_rolls_up_by_firm_with_counts_dates_and_cost(self):
+        code, out, _ = run_cli(self.rows(), "scan", "--days", "7", "--engineers", "--json")
+        doc = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual(doc["engineer_count"], 2)
+        top = doc["engineers"][0]
+        self.assertEqual(top["jobs"], 2)
+        self.assertEqual(top["latest_filing"], "2026-12-06")
+        self.assertEqual(top["total_cost"], 150000.0)
+        self.assertEqual((top["building_jobs"], top["single_unit_jobs"]), (1, 1))
+        self.assertEqual(top["applicant_name"], "Pat Engineer")
+        self.assertEqual(doc["engineers"][1]["applicant_license"], "999")
+
+    def test_text_csv_and_limit(self):
+        _, text, _ = run_cli(self.rows(), "scan", "--days", "7", "--engineers")
+        self.assertIn("2 jobs", text)
+        _, out, _ = run_cli(self.rows(), "scan", "--days", "7", "--engineers", "--csv", "--limit", "1")
+        lines = out.strip().splitlines()
+        self.assertTrue(lines[0].startswith("applicant_business,applicant_name,applicant_title,applicant_license,jobs"))
+        self.assertEqual(len(lines), 2)
+
+    def test_rows_without_an_applicant_are_skipped(self):
+        rec = classified(dob.normalize_now(now_row(applicant_first_name="", applicant_last_name="", applicant_business_name=""), TERMS))
+        self.assertEqual(dob.rollup_engineers([rec]), [])
+
+
+class Export(unittest.TestCase):
+    def test_export_csv_writes_a_small_recent_only_file(self):
+        api = FakeApi(now=[now_row()])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "sub" / "rows.csv")
+            code, out, err = run_cli(api, "scan", "--days", "7", "--export", "csv", "--out", path)
+            self.assertEqual(code, 0)
+            self.assertIn("exported 1 rows", err)
+            lines = Path(path).read_text().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertIn("applicant_license", lines[0])
+            self.assertIn("EXAMPLE ENGINEERING PC", lines[1])
+
+
+class BuildingApi:
+    """Fake of the four datasets for the building drilldown, filtering by house/street and by BIN."""
+
+    def __init__(self, fail=()):
+        self.fail = set(fail)
+        self.calls = []
+        self.now = [
+            now_row(job_filing_number="M1-I1", bin="1000001", filing_date="2026-11-01T00:00:00.000",
+                    general_construction_work_type_="YES", mechanical_systems_work_type_="NO", job_description="Gut renovation."),
+            now_row(job_filing_number="M1-S1", bin="1000001", filing_date="2026-12-01T00:00:00.000", filing_status="Permit Entire",
+                    mechanical_systems_work_type_="YES", applicant_street_name="1 Main St", city="NEW YORK", state="NY", zip="10001"),
+            now_row(job_filing_number="OTHER-I1", bin="1000002", house_no="9", street_name="OTHER STREET"),
+        ]
+        self.bis = [bis_row(job__="77", bin__="1000001", house__="100", street_name="EXAMPLE STREET", borough="MANHATTAN",
+                            pre__filing_date="03/01/2019", latest_action_date="03/02/2019")]
+        self.now_permits = [dict(now_permit("M1-S1"), bin="1000001", work_permit="M1-S1-MS"),
+                            dict(now_permit("M1-I1", "General Construction", "EXAMPLE BUILDERS", issued="2026-11-20T00:00:00.000"),
+                                 bin="1000001", work_permit="M1-I1-GC")]
+        self.bis_permits = [dict(bis_permit("77"), bin__="1000001")]
+
+    def __call__(self, dataset, params):
+        self.calls.append((dataset, dict(params)))
+        if dataset in self.fail:
+            raise dob.FetchError("%s: simulated outage" % dataset)
+        where = params.get("$where", "")
+        if "$group" in params:   # address -> BIN resolution
+            house = re.search(r"house(?:_no|__)='([^']*)'", where).group(1)
+            want = "50" if "WEST" in where else house
+            src = self.now if dataset == dob.DS_NOW_FILINGS else self.bis
+            return [{"bin": r.get("bin") or r.get("bin__"), "house": r.get("house_no") or r.get("house__"),
+                     "street": r["street_name"], "borough": r["borough"]} for r in src
+                    if (r.get("house_no") or r.get("house__")) in (house,)] if want == house else []
+        bins = set(re.findall(r"'([^']*)'", where))
+        data = {dob.DS_NOW_FILINGS: self.now, dob.DS_BIS_FILINGS: self.bis, dob.DS_NOW_PERMITS: self.now_permits,
+                dob.DS_BIS_PERMITS: self.bis_permits}[dataset]
+        return [r for r in data if (r.get("bin") or r.get("bin__")) in bins]
+
+
+class BuildingDrilldown(unittest.TestCase):
+    def test_bin_lists_filings_and_permits_newest_first_with_ms_marked(self):
+        with mock.patch.object(dob, "fetch_json", BuildingApi()):
+            result = dob.build_building("1000001", "")
+        self.assertTrue(result["found"])
+        self.assertEqual([f["job_id"] for f in result["filings"]], ["M1-S1", "M1-I1", "77-01"])
+        ms = {f["job_id"]: f["mechanical_systems"] for f in result["filings"]}
+        self.assertEqual(ms, {"M1-S1": True, "M1-I1": False, "77-01": True})
+        self.assertEqual(result["mechanical_filing_count"], 2)
+        first = result["filings"][0]
+        self.assertEqual((first["applicant_name"], first["applicant_title"], first["applicant_license"] or "x"), ("Pat Engineer", "PE", "x"))
+        self.assertEqual(first["applicant_business"], "EXAMPLE ENGINEERING PC")
+        self.assertIn("1 Main St", first["applicant_address"])
+        self.assertEqual(first["status"], "Permit Entire")
+        self.assertIn("Mechanical Systems (MS)", first["work_types"])
+        self.assertEqual([x["issued"] for x in result["permits"]], ["2026-12-05", "2026-12-04", "2026-11-20"])
+        self.assertTrue(result["permits"][0]["mechanical"])
+        self.assertEqual(result["permits"][0]["permittee_business"], "EXAMPLE MECHANICAL INC")
+
+    def test_ms_only_hides_the_other_work_types(self):
+        with mock.patch.object(dob, "fetch_json", BuildingApi()):
+            result = dob.build_building("1000001", "", ms_only=True)
+        self.assertEqual([f["job_id"] for f in result["filings"]], ["M1-S1", "77-01"])
+        self.assertTrue(all(x["mechanical"] for x in result["permits"]))
+
+    def test_address_is_normalized_and_resolved_to_a_bin(self):
+        self.assertEqual(dob.norm_address("50 W 36th St."), "50 WEST 36 STREET")
+        self.assertEqual(dob.split_address("623 5th Ave"), ("623", ["5", "AVENUE"]))
+        self.assertEqual(dob.split_address("Empire State"), (None, None))
+        api = BuildingApi()
+        with mock.patch.object(dob, "fetch_json", api):
+            result = dob.build_building("100 Example Street", "manhattan")
+        self.assertTrue(result["found"])
+        self.assertEqual(result["bin"], "1000001")
+        where = [p["$where"] for ds, p in api.calls if "$group" in p and ds == dob.DS_NOW_FILINGS][0]
+        self.assertIn("upper(borough) in ('MANHATTAN')", where)
+        self.assertIn("like '%EXAMPLE%STREET%'", where)
+
+    def test_an_unknown_address_or_a_source_outage_is_reported_not_raised(self):
+        with mock.patch.object(dob, "fetch_json", BuildingApi()):
+            self.assertFalse(dob.build_building("999 Nowhere Road", "")["found"])
+        with mock.patch.object(dob, "fetch_json", BuildingApi(fail=[dob.DS_BIS_PERMITS])):
+            result = dob.build_building("1000001", "")
+        self.assertTrue(any("permits unavailable" in w for w in result["warnings"]))
+        self.assertEqual(result["filing_count"], 3)
+
+    def test_cli_text_and_json(self):
+        code, out, _ = run_cli(BuildingApi(), "building", "1000001")
+        self.assertEqual(code, 0)
+        self.assertIn("[MS] M1-S1", out)
+        self.assertIn("PERMITS", out)
+        code, out, _ = run_cli(BuildingApi(), "building", "1000001", "--json", "--limit", "1")
+        doc = json.loads(out)
+        self.assertEqual((len(doc["filings"]), len(doc["permits"])), (1, 1))
+        code, _, _ = run_cli(BuildingApi(), "building", "999 Nowhere Road")
+        self.assertEqual(code, 2)
+
+
+class CompanyLookup(unittest.TestCase):
+    ROWS = [
+        {"dos_id": "2", "current_entity_name": "100 EXAMPLE ASSOCIATES LLC EXTRA", "initial_dos_filing_date": "2010-01-01T00:00:00.000",
+         "county": "Kings", "entity_type": "DOMESTIC LIMITED LIABILITY COMPANY", "dos_process_name": "C/O A LAWYER",
+         "dos_process_address_1": "1 LAW PLZ", "dos_process_city": "NEW YORK", "dos_process_state": "NY", "dos_process_zip": "10001"},
+        {"dos_id": "1", "current_entity_name": "100 EXAMPLE ASSOCIATES, L.L.C.", "initial_dos_filing_date": "2005-03-15T00:00:00.000",
+         "county": "New York", "entity_type": "DOMESTIC LIMITED LIABILITY COMPANY", "dos_process_name": "THE LLC",
+         "dos_process_address_1": "89 HARRISON AVENUE", "dos_process_city": "BROOKLYN", "dos_process_state": "NY", "dos_process_zip": "11206",
+         "registered_agent_name": "AGENT CO"},
+    ]
+
+    def api(self):
+        calls = []
+
+        def fake(dataset, params):
+            calls.append((dataset, dict(params)))
+            return list(self.ROWS)
+        fake.calls = calls
+        return fake
+
+    def test_entity_core_drops_punctuation_and_suffixes(self):
+        self.assertEqual(dob.entity_core("100 Example Associates, L.L.C."), "100 EXAMPLE ASSOCIATES")
+        self.assertEqual(dob.entity_core("Sample Realty Corp."), "SAMPLE REALTY")
+
+    def test_results_are_ranked_exact_first_and_carry_the_state_fields(self):
+        api = self.api()
+        with mock.patch.object(dob, "fetch_json", api):
+            result = dob.build_company("100 Example Associates LLC")
+        self.assertEqual(api.calls[0][0], "n9v6-gdp6")
+        self.assertIn("like '%100%EXAMPLE%ASSOCIATES%'", api.calls[0][1]["$where"])
+        first = result["results"][0]
+        self.assertEqual((first["match"], first["dos_id"], first["filing_date"], first["county"]), ("exact", "1", "2005-03-15", "New York"))
+        self.assertEqual(first["entity_type"], "Domestic Limited Liability Company")
+        self.assertEqual(first["process_address"], "89 HARRISON AVENUE, BROOKLYN, NY, 11206")
+        self.assertEqual(first["registered_agent"], "AGENT CO")
+        self.assertEqual(result["results"][1]["match"], "starts with")
+        self.assertIn("best-effort", result["note"])
+
+    def test_cli_text_json_and_the_ny_host(self):
+        code, out, _ = run_cli(self.api(), "company", "100 Example Associates LLC")
+        self.assertEqual(code, 0)
+        self.assertIn("Best-effort", out)
+        self.assertIn("DOS id 1", out)
+        code, out, _ = run_cli(self.api(), "company", "100 Example Associates LLC", "--json", "--limit", "1")
+        self.assertEqual(len(json.loads(out)["results"]), 1)
+        with self.assertRaises(SystemExit):
+            run_cli(self.api(), "company", "ab")
+
+    def test_the_ny_state_dataset_uses_its_own_host_and_never_the_nyc_app_token(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=None):
+            seen.append(req)
+
+            class Resp:
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+                def read(self): return b"[]"
+            return Resp()
+
+        with mock.patch.dict(dob.os.environ, {"NYC_OPEN_DATA_APP_TOKEN": "tok"}), \
+                mock.patch.object(dob.urllib.request, "urlopen", fake_urlopen):
+            dob.fetch_json(dob.DS_NY_CORPS, {"$limit": 1})
+            dob.fetch_json(dob.DS_NOW_FILINGS, {"$limit": 1})
+        self.assertTrue(seen[0].full_url.startswith("https://data.ny.gov/resource/n9v6-gdp6.json?"))
+        self.assertIsNone(seen[0].get_header("X-app-token"))
+        self.assertEqual(seen[1].get_header("X-app-token"), "tok")
 
 
 class Manifests(unittest.TestCase):
@@ -732,7 +1159,7 @@ class Manifests(unittest.TestCase):
         self.assertEqual(entry["skills"], ["./skills/nyc-dob-mechanical-filings"])
         self.assertEqual(entry["category"], "sales")
         self.assertEqual(plugin["name"], "nyc-dob-mechanical-filings")
-        self.assertEqual({entry["version"], plugin["version"], skill["version"], dob.__version__}, {"0.1.0"})
+        self.assertEqual({entry["version"], plugin["version"], skill["version"], dob.__version__}, {"0.2.0"})
         self.assertEqual(skill["runtimes"], [])
         self.assertRegex((SKILL / "SKILL.md").read_text(), r"(?m)^name: nyc-dob-mechanical-filings$")
 
@@ -759,7 +1186,7 @@ class Manifests(unittest.TestCase):
     def test_the_cli_runs_help_and_version(self):
         out = subprocess.run([sys.executable, "-I", str(SCRIPT), "--version"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertIn("0.1.0", out.stdout)
+        self.assertIn("0.2.0", out.stdout)
         out = subprocess.run([sys.executable, "-I", str(SCRIPT), "scan", "--help"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("--min-cost", out.stdout)
@@ -767,7 +1194,7 @@ class Manifests(unittest.TestCase):
     def test_plugin_zip_builds_and_ships_the_script_without_tests(self):
         if not shutil.which("zip"):
             self.skipTest("zip not installed")
-        proc = subprocess.run(["bash", str(ROOT / "scripts" / "build-plugin-zip.sh"), "nyc-dob-mechanical-filings", "0.1.0"],
+        proc = subprocess.run(["bash", str(ROOT / "scripts" / "build-plugin-zip.sh"), "nyc-dob-mechanical-filings", "0.2.0"],
                               capture_output=True, text=True, cwd=ROOT)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         listing = subprocess.run(["unzip", "-Z1", str(ROOT / "dist" / "nyc-dob-mechanical-filings.zip")],
