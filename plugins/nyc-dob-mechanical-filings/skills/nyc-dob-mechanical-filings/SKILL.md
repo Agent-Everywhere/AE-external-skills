@@ -47,7 +47,7 @@ DOB="${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/nyc-dob-mechanical-filings
 [ -f "$DOB" ] || DOB="/mnt/skills/plugin-files/nyc-dob-mechanical-filings/skills/nyc-dob-mechanical-filings/scripts/dob_scan.py"
 [ -f "$DOB" ] || DOB="/mnt/skills/plugin-files/nyc-dob-mechanical-filings/scripts/dob_scan.py"
 if [ ! -f "$DOB" ]; then   # bounded search of the known plugin folders only, never the whole disk
-  for d in "$HOME/.claude/plugins" "$HOME/.claude/skills" /mnt/skills /mnt/plugins; do
+  for d in "$HOME/.claude/plugins" "$HOME/.claude/skills" "$HOME/.agents/skills" "$HOME/skills" /mnt/skills /mnt/plugins; do
     [ -d "$d" ] || continue
     f="$(find "$d" -maxdepth 8 -path '*/nyc-dob-mechanical-filings/scripts/dob_scan.py' 2>/dev/null | head -1)"
     [ -n "$f" ] && { DOB="$f"; break; }
@@ -56,6 +56,8 @@ fi
 python3 "$DOB" --help
 python3 "$DOB" scan --days 14 --limit 20
 ```
+
+If none of those paths exist (other agent apps keep skills elsewhere), the script is always `scripts/dob_scan.py` in the same folder as this SKILL.md: set `DOB` to that path.
 
 `$DOB` lasts only for the shell call that sets it: set it again at the start of every call.
 
