@@ -226,7 +226,7 @@ class PublicPageParsers(unittest.TestCase):
 class ProfileAndPresets(unittest.TestCase):
     def test_every_preset_is_a_valid_profile_with_precise_phrases(self):
         presets = json.loads(PRESETS.read_text())["presets"]
-        self.assertEqual(sorted(presets), ["ai-domain-experts", "physical-ai-data"])
+        self.assertEqual(sorted(presets), ["ai-domain-experts", "building-hvac-supplier", "physical-ai-data"])
         for name, body in presets.items():
             with self.subTest(preset=name):
                 prof = js.validate_profile(dict(body, name=name))
@@ -249,6 +249,38 @@ class ProfileAndPresets(unittest.TestCase):
         self.assertTrue(verdict["Robotics Data Annotator"])
         self.assertFalse(verdict["Public Safety Telecommunicator I"])
         self.assertFalse(verdict["Teleoperations Dispatcher"])
+
+    def test_building_hvac_preset_keeps_building_ops_roles_and_drops_it_and_leasing(self):
+        prof = js.validate_profile(json.loads(PRESETS.read_text())["presets"]["building-hvac-supplier"])
+        self.assertIn("New York", prof["location"])
+        smap = {"s1": {"keywords": "building manager"}}
+
+        def ok(title, text=None):
+            job = {"title": title, "searches": "s1", "job_id": "7"}
+            det = {"7": {"status": "ok", "text": text}} if text else {}
+            return js.judge(prof, job, smap, det)
+        for t in ("Property Manager", "Resident Manager", "Chief Engineer", "Building Superintendent", "Director of Facilities",
+                  "Director of Engineering - Hotel", "Asset Manager, Multifamily", "Community Manager"):
+            with self.subTest(title=t):
+                self.assertTrue(ok(t)["ok"], t)
+        for t in ("Leasing Agent", "Porter", "Handyman", "Retail Store Manager", "IT Facilities Manager",
+                  "Software Engineering Manager", "Construction Superintendent", "School Superintendent"):
+            with self.subTest(title=t):
+                self.assertFalse(ok(t)["ok"], t)
+        for t in ("Director of Facilities & Construction", "Retail Property Manager", "Property Manager - Arts District"):
+            with self.subTest(title=t):
+                self.assertTrue(ok(t)["ok"], t)
+        for t in ("Director of Engineering", "Asset Manager"):
+            with self.subTest(title=t):
+                self.assertFalse(ok(t)["ok"], t)
+        self.assertEqual(ok("Director of Engineering, Marriott Hotel")["family"], "Hotel engineering")
+        self.assertEqual(ok("Asset Manager, Multifamily")["family"], "Multifamily asset management")
+        self.assertEqual(ok("Chief Engineer")["family"], "Building engineering and superintendents")
+        self.assertEqual(ok("Chief Engineer", "Maintain boilers, PTAC units and chillers in a 300 unit multifamily building.")["post"], "confirmed")
+        self.assertEqual(ok("Director of Engineering - Hotel", "Lead our cloud platform team on AWS.")["post"], "rejected")
+        self.assertFalse(ok("Property Manager", "Hiring on behalf of our client, a hotel group.")["ok"])
+        ev = js.evidence_of(prof, "The role oversees fan coil replacement and Local Law 97 compliance across the portfolio.")
+        self.assertTrue(any("Local Law 97" in e for e in ev), ev)
 
     def test_invalid_profiles_are_refused_with_a_reason(self):
         ok = {"keywords": ["a b"]}
@@ -316,7 +348,7 @@ class ProfileCommands(Work):
 
     def test_presets_command_lists_the_examples_only(self):
         out = self.run_ok("presets")
-        self.assertEqual([p["name"] for p in out["presets"]], ["physical-ai-data", "ai-domain-experts"])
+        self.assertEqual([p["name"] for p in out["presets"]], ["physical-ai-data", "ai-domain-experts", "building-hvac-supplier"])
 
 
 # ---- the public fetcher ------------------------------------------------------------------------------------

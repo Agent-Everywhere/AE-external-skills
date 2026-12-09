@@ -105,6 +105,81 @@
         "maybe: an AI company with one matching role, or a company that uses AI but is not building models",
         "no: staffing or marketplace intermediaries, schools, or a listed exclusion"
       ]
+    },
+    "building-hvac-supplier": {
+      "description": "Example profile: an HVAC equipment supplier or distributor selling into multifamily, hotel and commercial buildings in one metro (default New York City metro; change location). Signal: a management company, owner or hotel hiring building-operations staff, which usually means a new decision maker to meet. Copy it, then set offer, icp, location and qualify_rules for your own market.",
+      "offer": "",
+      "icp": {
+        "industries": ["Property management", "Real estate", "Hotels", "Multifamily"],
+        "building_types": ["Multifamily", "Hotel", "Commercial office"]
+      },
+      "keywords": [
+        "property manager multifamily",
+        "building manager",
+        "resident manager",
+        "building superintendent",
+        "chief engineer building",
+        "building engineer",
+        "director of facilities",
+        "facilities manager building",
+        "director of engineering hotel",
+        "asset manager multifamily",
+        "community manager apartments"
+      ],
+      "location": "New York City Metropolitan Area",
+      "days": 14,
+      "title_exclude": [
+        "\\bIT (facilit|support|manager|director)", "software", "information technology", "help ?desk", "data ?cent",
+        "store manager", "retail (store|sales|associate)", "\\bleasing\\b", "porter", "handy ?man", "janitor", "custodian", "cleaner", "housekeep",
+        "construction (manager|worker|laborer|superintendent)", "project superintendent", "school", "school district", "recruit", "\\bsales\\b", "\\bintern\\b"
+      ],
+      "title_include": [],
+      "families": [
+        {
+          "name": "Property and building management",
+          "title_regex": ["property manager", "building manager", "resident manager", "community manager", "general manager.{0,30}(apartment|residential|building|property)"],
+          "buyer_titles": [
+            "Director of Property Management", "VP of Property Management", "Director of Operations", "Asset Manager",
+            "Property Manager", "Building Manager"
+          ]
+        },
+        {
+          "name": "Building engineering and superintendents",
+          "title_regex": ["chief engineer", "building engineer", "(building|resident|live-?in)\\s+superintendent", "\\bsuperintendent\\b", "operating engineer", "stationary engineer"],
+          "buyer_titles": ["Director of Engineering", "Director of Facilities", "Director of Operations", "Chief Engineer", "Building Engineer"]
+        },
+        {
+          "name": "Facilities",
+          "title_regex": ["(director|head|vp|vice president|manager) of facilit", "facilit(y|ies) (manager|director)"],
+          "buyer_titles": ["VP of Operations", "Director of Operations", "Director of Facilities", "Facilities Manager"]
+        },
+        {
+          "name": "Hotel engineering",
+          "title_regex": ["(hotel|resort|hospitality).{0,30}(director of engineering|chief engineer|engineering manager)", "director of engineering.{0,30}(hotel|resort)", "(hotel|resort).{0,30}engineer", "engineering manager.{0,20}(hotel|resort)"],
+          "buyer_titles": ["Director of Engineering", "Director of Operations", "General Manager", "Chief Engineer"]
+        },
+        {
+          "name": "Multifamily asset management",
+          "title_regex": ["(multifamily|residential|real estate|property).{0,20}asset manag", "asset manag.{0,20}(multifamily|residential|real estate|property)"],
+          "buyer_titles": ["Asset Manager", "VP of Asset Management", "Director of Asset Management", "Director of Operations"]
+        }
+      ],
+      "description_include": [
+        "HVAC", "boiler", "chiller", "\\bhotel", "multi-?family", "apartment", "residential (building|property|portfolio)",
+        "property management", "commercial (building|property|real estate)", "co-?op", "condo", "tenant", "building (operations|systems|mechanical)"
+      ],
+      "description_exclude": ["software engineer", "\\bSaaS\\b", "full[- ]stack", "devops", "on behalf of our client", "our client is"],
+      "exclude_companies": [],
+      "evidence_terms": [
+        "HVAC", "PTAC", "fan coil", "heat pump", "boiler", "chiller", "BMS", "building automation", "capital project",
+        "renovation", "Local Law 97", "LL97", "mechanical systems"
+      ],
+      "buyer_titles": ["Director of Property Management", "Director of Operations", "Director of Engineering", "Asset Manager"],
+      "qualify_rules": [
+        "strong: a management company, owner or hotel hiring for a building operations role in the target metro, and the post mentions HVAC, mechanical systems or capital projects",
+        "maybe: the role fits and the company runs buildings in the metro, but the post has no HVAC or capital-project mention",
+        "no: a staffing agency repost, a building outside the target metro, or a non-building role (software or IT facilities, retail, leasing only, porter or handyman)"
+      ]
     }
   }
 }

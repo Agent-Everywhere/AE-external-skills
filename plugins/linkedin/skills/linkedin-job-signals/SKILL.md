@@ -10,7 +10,7 @@ description: >-
 # LinkedIn job signals (hiring as a buying signal)
 
 **Job.** Turn "who is hiring for the roles my offer solves" into a short, qualified account list. A seller of anything
-uses it: the two presets (`physical-ai-data`, `ai-domain-experts`) are examples, not the product. Reads job postings
+uses it: the three presets (`physical-ai-data`, `ai-domain-experts`, `building-hvac-supplier`) are examples, not the product. Reads job postings
 only. Output feeds Apollo (accounts, then people by the suggested buyer titles) and LinkedIn outreach
 (`linkedin-outreach`, which sends only after the user approves each batch).
 
@@ -58,7 +58,10 @@ offer; terms, companies, existing customers and competitors to exclude. Propose 
 "teleoperation operator", never one broad word), title include and exclude regexes, description filters, buyer titles per
 role family, `evidence_terms` and `qualify_rules` (strong / maybe / no, in plain words). Show them; the user edits or
 approves. To start from an example: `python3 "$ENGINE/scripts/job_signals.py" profile --preset physical-ai-data`
-(`presets` lists them), then edit. Write the approved profile with your file tool to `linkedin-job-signals-work/profile.json`
+(`presets` lists them), then edit. For an HVAC supplier selling into NYC buildings, `--preset building-hvac-supplier`
+(location `New York City Metropolitan Area`, change it for another metro) watches management companies, owners and hotels
+hiring building managers, chief engineers or facilities leads. Example prompt: "Find NYC property management companies
+and hotels hiring building managers or chief engineers in the last 2 weeks". Write the approved profile with your file tool to `linkedin-job-signals-work/profile.json`
 (fields: name, offer, icp, keywords, location, days (30), title_include, title_exclude, description_include,
 description_exclude, exclude_companies, families [name, title_regex, buyer_titles], buyer_titles, evidence_terms,
 qualify_rules), then `python3 "$ENGINE/scripts/job_signals.py" profile --check` and `init`. Editing the profile later and
