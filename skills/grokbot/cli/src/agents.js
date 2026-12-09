@@ -18,7 +18,7 @@ export function resolveAgent(roster, ref, { strict = false } = {}) {
   if (exact.length === 1) return exact[0];
   if (exact.length > 1) throw new UsageError(`Name "${r}" matches ${exact.length} agents (${exact.map((a) => a.id.slice(0, 8)).join(", ")}); use an id.`);
   if (strict) {
-    throw new UsageError(`No agent with exact id or name "${r}". Destructive commands need the full agent id or the exact name (no prefix or partial matching).`);
+    throw notFound(new UsageError(`No agent with exact id or name "${r}". Destructive commands need the full agent id or the exact name (no prefix or partial matching).`));
   }
   if (r.length >= 4 && /^[0-9a-f-]+$/i.test(r)) {
     const pref = roster.filter((a) => a.id.toLowerCase().startsWith(r.toLowerCase()));

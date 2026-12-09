@@ -115,6 +115,16 @@ export class CursorClient {
     return r.entries ?? [];
   }
 
+  /**
+   * ListGrokBotAgentStatuses: the control plane's per-agent turn state. `isRunning` is true while a turn is in flight (proto3
+   * omits a false bool). Returns true/false for the agent, or null when the response has no row for it.
+   */
+  async agentRunning(agentId) {
+    const r = await this.rpc("ListGrokBotAgentStatuses", { agentIds: [agentId] });
+    const row = (r.statuses ?? []).find((s) => s?.agentId === agentId);
+    return row ? Boolean(row.isRunning) : null;
+  }
+
   // WRITE. Returns the agent's full automation rows after the change.
   async setAutomationEnabled(agentId, automationId, isEnabled) {
     return (await this.rpc("SetGrokBotAgentAutomationEnabled", { agentId, automationId, isEnabled })).automations ?? [];
