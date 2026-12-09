@@ -6,15 +6,15 @@ import { Gateway, normalizeAutoReview, sectionsKey, userSections } from "./gatew
 import * as local from "./local.js";
 import { deleteRoutine, exportRoutines, listRoutines, matchAgents, resumeGuard, setRoutineSlackWorkspace, toggleRoutine } from "./routines.js";
 import { enumName, installBaseline, mapLimit, parseAllowlist, summarizeSlackOutcome, unionAppWorkspaces, waitForSlackWorkspace } from "./slack.js";
-import { exportAgents, exportTranscripts, formatUsage, summarizeUsage } from "./backup.js";
+import { exportAgents, exportTranscripts, fetchTranscript, formatUsage, summarizeUsage } from "./backup.js";
 import { UsageError, pluralize, printJson, relTime, shortId, table } from "./output.js";
-import { agentState, filterAgents, parseDuration, resolveAgent, resolveMany, sortAgents } from "./agents.js";
+import { agentState, decodeTranscriptEntry, filterAgents, isAgentReplyEntry, parseDuration, resolveAgent, resolveControlPlaneAgent, resolveMany, sortAgents } from "./agents.js";
 import * as S from "./sections.js";
 import { boxGatewaySession, describeSessionSources, jwtClaims, loadCursorAuth, loadGatewayDescriptor, redact, resolveGatewaySession } from "./session.js";
 import { createHash } from "node:crypto";
 import { DENIED_FOR_AGENTS, audit, auditPath, enforce, resolvePolicy } from "./policy.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 
 // ------------------------------------------------------------------ context helpers
 let _gw = null;
@@ -202,6 +202,50 @@ async function selectAgents(gw, refs, o, { requireSome = true, strict = false } 
   return { rows, roster, sections };
 }
 
+/**
+ * Rows for `agents delete`. The host roster is resolved strictly (full id or exact name). A ref the host roster misses falls back
+ * to the same strict rule on the control-plane agent list, so a control-plane-only agent (e.g. a fresh temporal agent) can be
+ * deleted; the --yes/--dry-run/--confirm-count gates still run on the resulting rows. Selection flags use the host roster only.
+ */
+async function selectAgentsForDelete(opts, gw, refs, o) {
+  const allRefs = [...(refs ?? []), ...(o.idsFile ? readLines(o.idsFile) : [])];
+  if (allRefs.length === 0 || hasSelectionFlags({ ...o, idsFile: undefined })) return selectAgents(gw, refs, { ...o, all: true }, { strict: true });
+  const roster = await gw.listAgents({ fresh: true });
+  const rows = [];
+  const seen = new Set();
+  let cpAgents;
+  for (const ref of allRefs) {
+    let row;
+    try {
+      row = resolveAgent(roster, ref, { strict: true });
+    } catch (e) {
+      if (!(e instanceof UsageError) || !e.notFound) throw e;
+      const c = controlPlaneClient(opts);
+      if (!c) throw e;
+      try {
+        cpAgents ??= await c.listAgents();
+      } catch (le) {
+        process.stderr.write(`grokbot: note: control-plane agent list failed (${redact(le.message)}); no fallback for "${ref}"\n`);
+        throw e;
+      }
+      row = resolveControlPlaneAgent(cpAgents.agents, ref);
+      if (!row) {
+        if (cpAgents.truncated) {
+          const err = new UsageError(`${e.message} (The control-plane agent list was truncated, so the agent may exist beyond it; nothing was deleted.)`);
+          err.notFound = true;
+          throw err;
+        }
+        throw e;
+      }
+    }
+    if (!seen.has(row.id)) {
+      seen.add(row.id);
+      rows.push(row);
+    }
+  }
+  return { rows, roster, sections: [] };
+}
+
 const CONTROL_PLANE_LIST_TIMEOUT_MS = 5000;
 /**
  * One control-plane roster read for absence checks. `complete` is true only when the read was not truncated and returned at
@@ -261,6 +305,158 @@ export async function confirmDestructive(cmd, rows, o, { verb, noun = "agent", r
     throw err;
   }
   return true;
+}
+
+/**
+ * Resolve a send/tail target. The host gateway roster first; when it has no such agent and the operator policy has a Cursor
+ * sign-in, fall back to the control-plane agent list (full UUID or exact name), because a freshly created temporal agent
+ * (`agents create`) is not necessarily in the host roster. A host match that is only a loose one (id prefix or partial name)
+ * yields to an exact control-plane name/id match, so `send foo` never lands on `foo-old` when `foo` exists. Returns
+ * { agent, cp } where cp is the Cursor client when the agent came from the control plane (null for host-roster agents).
+ */
+async function resolveSendTarget(opts, gw, ref) {
+  const roster = await gw.listAgents({ fresh: true });
+  let hostHit = null;
+  let hostErr = null;
+  try {
+    hostHit = resolveAgent(roster, ref);
+  } catch (e) {
+    if (!(e instanceof UsageError) || !e.notFound) throw e;
+    hostErr = e;
+  }
+  const r = String(ref).trim().toLowerCase();
+  const exactHost = hostHit && (hostHit.id.toLowerCase() === r || (hostHit.name ?? "").toLowerCase() === r);
+  if (exactHost) return { agent: hostHit, cp: null };
+  const c = controlPlaneClient(opts); // null under the agent policy or without a Cursor sign-in
+  if (!c) {
+    if (hostHit) return { agent: hostHit, cp: null };
+    throw hostErr;
+  }
+  let listed;
+  try {
+    listed = await c.listAgents();
+  } catch (le) {
+    process.stderr.write(`grokbot: note: control-plane agent list failed (${redact(le.message)}); ${hostHit ? `using the host match "${hostHit.name}"` : `no fallback for "${ref}"`}\n`);
+    if (hostHit) return { agent: hostHit, cp: null };
+    throw hostErr;
+  }
+  const hit = resolveControlPlaneAgent(listed.agents, ref);
+  if (hit) {
+    const inHost = roster.find((a) => a.id === hit.id);
+    return inHost ? { agent: inHost, cp: null } : { agent: hit, cp: c };
+  }
+  if (hostHit) return { agent: hostHit, cp: null };
+  if (listed.truncated) {
+    const err = new UsageError(`${hostErr.message} (The control-plane agent list was truncated, so the agent may exist beyond it; pass the full agent id.)`);
+    err.notFound = true;
+    throw err;
+  }
+  throw hostErr;
+}
+
+const DEFAULT_WAIT_TIMING = { pollMs: 2000, settleMs: 20_000, runningSettleMs: 3000, neverSeenMs: 20_000 };
+let _waitTiming = { ...DEFAULT_WAIT_TIMING };
+/** Test hook: override the control-plane `send --wait` timing in ms (pollMs, settleMs, runningSettleMs, neverSeenMs; null resets). */
+export function setWaitTimingForTests(t) {
+  _waitTiming = t ? { ...DEFAULT_WAIT_TIMING, runningSettleMs: t.settleMs ?? DEFAULT_WAIT_TIMING.runningSettleMs, ...t } : { ...DEFAULT_WAIT_TIMING };
+}
+/** Newest-first control-plane page, decoded and ascending by seq. */
+async function controlPlaneTail(c, agentId, limit) {
+  return (await c.listTranscriptEntries(agentId, { limit })).map(decodeTranscriptEntry).sort((x, y) => x.seq - y.seq);
+}
+/**
+ * Page backwards (beforeSeq) from the newest entry until `done(entries)` says the wanted entry is covered, the transcript is
+ * exhausted, `maxPages` is hit, or a page reaches entries older than `olderThanMs`. Returns every entry read, ascending.
+ */
+async function controlPlanePagesUntil(c, agentId, { limit, maxPages, olderThanMs, done }) {
+  let all = [];
+  let beforeSeq;
+  for (let i = 0; i < maxPages; i++) {
+    const raw = await c.listTranscriptEntries(agentId, { limit, ...(beforeSeq !== undefined ? { beforeSeq } : {}) });
+    const page = raw.map(decodeTranscriptEntry);
+    all = [...page, ...all];
+    if (done(all) || raw.length < limit) break;
+    const oldest = Math.min(...page.map((e) => e.seq));
+    if (!Number.isFinite(oldest) || oldest === beforeSeq) break;
+    if (olderThanMs !== undefined && page.some((e) => (entryTime(e) ?? Infinity) < olderThanMs)) break;
+    beforeSeq = oldest;
+  }
+  return all.sort((x, y) => x.seq - y.seq);
+}
+/**
+ * True when the host gateway has no transcript for this agent but the control plane may: a server-hosted (temporal) agent's
+ * turns live on the control plane, and the host mirror's transcript for it is empty. Returns null (with a stderr note) when
+ * the host probe itself failed: the caller keeps the host path then. Needs a Cursor client (operator policy).
+ */
+async function hostTranscriptEmpty(gw, agentId) {
+  try {
+    return tailEntries(await gw.transcriptTail(agentId, 1)).length === 0;
+  } catch (e) {
+    process.stderr.write(`grokbot: note: host transcript probe failed (${redact(e.message)}); waiting on the host transcript\n`);
+    return null;
+  }
+}
+/** Control-plane turn state: true while a turn is in flight, false when idle, null when the status RPC is unavailable. */
+async function controlPlaneRunning(c, agentId) {
+  try {
+    return typeof c.agentRunning === "function" ? await c.agentRunning(agentId) : null;
+  } catch {
+    return null;
+  }
+}
+/**
+ * `send --wait` for an agent whose turns live on the control plane. Our message is found by its clientNonce (the control
+ * plane sets it to the SendGrokBotUserMessage messageId), paging backwards when a long turn pushed it out of the newest page.
+ * The turn is finished when the agent has replied after our message AND ListGrokBotAgentStatuses says it is no longer running
+ * AND the transcript has been quiet for `runningSettleMs`. If the status RPC is unavailable it falls back to quiet for
+ * `settleMs` (20s default), and treats any non-reply entry after the last reply (tool/progress) as "still running" (needs 3x
+ * the settle window). Bails with `neverStarted` when our message never shows up within `neverSeenMs` and the agent is not
+ * running. Returns the decoded entries from our message onward, ascending, and whether a reply arrived.
+ */
+async function waitForControlPlaneReply(c, agentId, { messageId, deadline, sentAt = Date.now() }) {
+  const { pollMs, settleMs, runningSettleMs, neverSeenMs } = _waitTiming;
+  let entries = [];
+  let anchorSeq = null;
+  let lastSeq = -1;
+  let lastChange = Date.now();
+  const startedAt = Date.now();
+  while (Date.now() < deadline) {
+    await sleep(pollMs);
+    let page;
+    if (anchorSeq === null) {
+      // First sighting: scan the newest page, paging back while our nonce is not yet in view (stop at entries older than the send).
+      page = await controlPlanePagesUntil(c, agentId, { limit: WAIT_TRANSCRIPT_WINDOW, maxPages: 5, olderThanMs: sentAt - 60_000, done: (all) => all.some((e) => e.clientNonce === messageId) });
+      const anchor = page.find((e) => e.clientNonce === messageId);
+      if (!anchor) {
+        const running = await controlPlaneRunning(c, agentId);
+        if (running !== true && Date.now() - startedAt >= neverSeenMs) return { entries: [], replied: false, neverStarted: true };
+        continue; // our message is not on the transcript yet
+      }
+      anchorSeq = anchor.seq;
+    } else {
+      // Anchored: read only back to our message, however many tool entries the turn has written since.
+      page = await controlPlanePagesUntil(c, agentId, { limit: WAIT_TRANSCRIPT_WINDOW, maxPages: 50, done: (all) => all.some((e) => e.seq <= anchorSeq) });
+    }
+    entries = page.filter((e) => e.seq >= anchorSeq);
+    const top = entries[entries.length - 1].seq;
+    if (top !== lastSeq) {
+      lastSeq = top;
+      lastChange = Date.now();
+    }
+    const lastReply = entries.map(isAgentReplyEntry).lastIndexOf(true);
+    if (lastReply < 0) continue;
+    const running = await controlPlaneRunning(c, agentId);
+    const quiet = Date.now() - lastChange;
+    if (running === true) continue;
+    if (running === false) {
+      if (quiet >= runningSettleMs) return { entries, replied: true };
+      continue;
+    }
+    // No running flag: quiet for the settle window, and 3x it when a tool/progress entry trails the last reply.
+    const trailing = entries.slice(lastReply + 1).some((e) => !isAgentReplyEntry(e) && (e.kind ?? e.entryKind) !== "message");
+    if (quiet >= settleMs * (trailing ? 3 : 1)) return { entries, replied: true };
+  }
+  return { entries, replied: entries.some(isAgentReplyEntry) };
 }
 
 /** How many transcript entries `send --wait` scans for the reply (a long turn can emit many tool entries). */
@@ -560,10 +756,15 @@ export function buildProgram() {
     .option("--no-intro", "suppress the introduction message")
     .option("--kickstart", "ask the agent to start working immediately")
     .action(async (name, o, cmd) => {
-      const gw = await gateway(cmd.optsWithGlobals());
+      const opts = cmd.optsWithGlobals();
+      const gw = await gateway(opts);
       // Validate the target section before creating anything, so a bad --section cannot leave an orphan agent.
       const sectionName = o.section ? S.requireSection(await gw.getSections(), o.section).name : null;
-      const created = await gw.createAgent({ name, description: o.description, title: o.title, purpose: o.purpose, avatarShape: o.shape, avatarColor: o.color, isIntroductionSuppressed: o.intro === false ? true : undefined, isKickstartRequested: o.kickstart || undefined });
+      // Operator policy creates through the control plane (CreateGrokBotTemporalAgent): the host's createAgent rejects a
+      // Mac-side caller with "[permission_denied] A Sand box session is not permitted". Box/agent policy or no sign-in: gateway.
+      const c = controlPlaneClient(opts);
+      const fields = { name, description: o.description, title: o.title, purpose: o.purpose, avatarShape: o.shape, avatarColor: o.color, isIntroductionSuppressed: o.intro === false ? true : undefined, isKickstartRequested: o.kickstart || undefined };
+      const created = c ? await c.createAgent(fields) : await gw.createAgent(fields);
       const id = created?.id ?? created?.agentId ?? created?.agent?.id;
       if (o.section && !id) {
         out(cmd, created, `created ${name} (no id in the create response)\n`);
@@ -655,7 +856,7 @@ export function buildProgram() {
     .action(async (refs, o, cmd) => {
       const opts = cmd.optsWithGlobals();
       const gw = await gateway(opts);
-      const { rows, roster } = await selectAgents(gw, refs, { ...o, all: true }, { strict: true });
+      const { rows, roster } = await selectAgentsForDelete(opts, gw, refs, o);
       if (!(await confirmDestructive(cmd, rows, o, { verb: "delete" }))) return;
       // Since app 0.79 the host's deleteAgents is a silent no-op for server-hosted agents; the control plane owns the delete.
       const c = controlPlaneClient(opts);
@@ -666,7 +867,8 @@ export function buildProgram() {
         throw err;
       }
       const ids = rows.map((a) => a.id);
-      if (!o.allowEmpty && roster.length > 0 && ids.length >= roster.length) {
+      const hostIds = new Set(roster.map((a) => a.id));
+      if (!o.allowEmpty && roster.length > 0 && ids.filter((id) => hostIds.has(id)).length >= roster.length) {
         const err = new UsageError(`This would delete every agent on the roster (${ids.length}). Pass --allow-empty to confirm. Nothing was deleted.`);
         err.exitCode = 3;
         throw err;
@@ -751,18 +953,26 @@ export function buildProgram() {
     .command("send <ref> <prompt...>")
     .description("Send a message to an agent (operator: control-plane SendGrokBotUserMessage; agent policy: host sendPrompt)")
     .option("--reply-to <entryId>")
-    .option("--wait", "wait for the turn to finish and print the tail")
+    .option("--wait", "wait for the turn to finish and print the tail (control-plane agents: until ListGrokBotAgentStatuses reports the turn idle; if that status is unavailable it falls back to ~20s of transcript quiet, which a very long silent tool call can outlast)")
     .option("--timeout <sec>", "max seconds to wait", "300")
     .action(async (ref, promptParts, o, cmd) => {
       const opts = cmd.optsWithGlobals();
       const timeoutSec = Number(o.timeout);
       if (o.wait && !(Number.isFinite(timeoutSec) && timeoutSec > 0)) throw new UsageError(`--timeout must be a positive number of seconds (got "${o.timeout}").`);
       const gw = await gateway(opts);
-      const a = resolveAgent(await gw.listAgents({ fresh: true }), ref);
+      const { agent: a, cp } = await resolveSendTarget(opts, gw, ref);
       const prompt = promptParts.join(" ");
-      const r = await sendMessage(opts, gw, a, prompt, { replyToId: o.replyTo });
+      const r = await sendMessage(opts, gw, a, prompt, { replyToId: o.replyTo }, cp ? { cursorClient: cp } : {});
       if (!o.wait) return out(cmd, r, `sent to ${a.name} (${shortId(a.id)}) via ${r.via} ${r.via === "control-plane" ? `dispatched=${r.dispatched} mode=${r.mode ?? "?"}` : `accepted=${r?.accepted ?? "?"}`} id=${r.clientNonce ?? r.messageId}\n`);
       const deadline = Date.now() + timeoutSec * 1000;
+      const hostEmpty = cp || resolvePolicy() === "agent" || r.via !== "control-plane" ? null : await hostTranscriptEmpty(gw, a.id);
+      const cpc = cp ?? (hostEmpty ? controlPlaneClient(opts) : null);
+      if (cpc) {
+        const w = await waitForControlPlaneReply(cpc, a.id, { messageId: r.messageId, deadline, sentAt: r.sentAt });
+        if (w.neverStarted) process.stderr.write(`grokbot: note: never saw our message on the control-plane transcript for ${a.name} (${shortId(a.id)}) within ${_waitTiming.neverSeenMs / 1000}s and the agent is not running${cp ? "" : " (its host transcript is empty)"}; not waiting further. Check with \`grokbot agents tail ${shortId(a.id)}\`.\n`);
+        else if (!w.replied) process.stderr.write(`grokbot: note: no reply from ${a.name} (${shortId(a.id)}) within ${timeoutSec}s; printing what the transcript has so far\n`);
+        return out(cmd, { sent: r, tail: w.entries }, w.entries.map(formatEntry).join("\n") + "\n");
+      }
       let sawRunning = false;
       while (Date.now() < deadline) {
         await sleep(1500);
@@ -787,9 +997,24 @@ export function buildProgram() {
     .option("-n, --limit <n>", "entries", "30")
     .option("--raw", "print raw entries")
     .action(async (ref, o, cmd) => {
-      const gw = await gateway(cmd.optsWithGlobals());
-      const a = resolveAgent(await gw.listAgents({ fresh: true }), ref);
-      const data = await gw.transcriptTail(a.id, Number(o.limit));
+      const opts = cmd.optsWithGlobals();
+      const gw = await gateway(opts);
+      const { agent: a, cp } = await resolveSendTarget(opts, gw, ref);
+      // Control-plane-only agent: the host has no transcript for it, so read ListGrokBotTranscriptEntries (newest first -> ascending).
+      const limit = Number(o.limit);
+      let data = cp ? { entries: await controlPlaneTail(cp, a.id, limit) } : await gw.transcriptTail(a.id, limit);
+      if (!cp && tailEntries(data).length === 0) {
+        // A server-hosted agent in the host roster has no host transcript; its turns are on the control plane.
+        const c = controlPlaneClient(opts);
+        if (c) {
+          try {
+            const entries = await controlPlaneTail(c, a.id, limit);
+            if (entries.length) data = { entries };
+          } catch (e) {
+            process.stderr.write(`grokbot: note: control-plane transcript read failed (${redact(e.message)}); showing the (empty) host transcript\n`);
+          }
+        }
+      }
       const entries = tailEntries(data);
       if (o.raw || globalOpts(cmd).json) return printJson(data);
       process.stdout.write(`# ${a.name} (${shortId(a.id)}) — ${entries.length} entries\n` + entries.map(formatEntry).join("\n") + "\n");

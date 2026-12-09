@@ -726,3 +726,42 @@ test("CursorClient.sendUserMessage posts SendGrokBotUserMessage with agentId, a 
   await c.sendUserMessage("agent-1", "again", { messageId: "fixed", replyToId: "e9" });
   assert.deepEqual([calls[1].body.messageId, calls[1].body.replyToId], ["fixed", "e9"]);
 });
+
+test("CursorClient.createAgent posts CreateGrokBotTemporalAgent with the verified body and returns the minted UUID", async () => {
+  const { CursorClient } = await import("../src/cursor.js");
+  const { fetchImpl, calls } = fakeFetch(() => ({ status: 200, body: { agent: { id: "9876", agentId: "ignored-by-us", name: "Bot" } } }));
+  const c = new CursorClient({ accessToken: "tok" }, { fetchImpl });
+  const r = await c.createAgent({ name: "Bot", isIntroductionSuppressed: true });
+  assert.match(calls[0].url, /\/aiserver\.v1\.GrokBotService\/CreateGrokBotTemporalAgent$/);
+  const b = calls[0].body;
+  assert.match(b.agentId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.deepEqual({ ...b, agentId: "X" }, { agentId: "X", name: "Bot", description: "", title: "", avatarShape: "", avatarColor: "", harness: "TEMPORAL", kickstartRequested: false, introductionSuppressed: true });
+  assert.equal(r.id, b.agentId, "returned id is the client-minted UUID, not the numeric server id");
+  assert.equal(r.agentId, b.agentId);
+  assert.equal(r.serverId, "9876");
+  assert.equal(r.agent.name, "Bot");
+});
+
+test("CursorClient.createAgent maps introductionSuppressed = isIntroductionSuppressed || !isKickstartRequested; optional fields only when set", async () => {
+  const { CursorClient } = await import("../src/cursor.js");
+  const { fetchImpl, calls } = fakeFetch(() => ({ status: 200, body: { agent: { id: "1" } } }));
+  const c = new CursorClient({ accessToken: "tok" }, { fetchImpl });
+  await c.createAgent({ name: "a" }); // no kickstart -> suppressed
+  await c.createAgent({ name: "b", isKickstartRequested: true }); // kickstart, intro not suppressed
+  await c.createAgent({ name: "c", isKickstartRequested: true, isIntroductionSuppressed: true });
+  await c.createAgent({ name: "d", purpose: "p", language: "en", avatarDataUrl: "data:x", agentId: "fixed-uuid" });
+  assert.deepEqual(calls.slice(0, 3).map((x) => [x.body.kickstartRequested, x.body.introductionSuppressed]), [[false, true], [true, false], [true, true]]);
+  assert.equal("purpose" in calls[0].body || "language" in calls[0].body || "avatarDataUrl" in calls[0].body, false);
+  assert.deepEqual([calls[3].body.purpose, calls[3].body.language, calls[3].body.avatarDataUrl, calls[3].body.agentId], ["p", "en", "data:x", "fixed-uuid"]);
+});
+
+test("Gateway.call adds a control-plane hint to the 'Sand box session' refusal", async () => {
+  for (const [status, detail] of [[500, "[permission_denied] A Sand box session is not permitted on this endpoint."], [502, "A Sand box session may not make this request on this endpoint"]]) {
+    const { fetchImpl } = fakeFetch(() => ({ status, body: { message: detail } }));
+    const gw = new Gateway({ baseUrl: "https://host", token: "T", headers: {} }, { fetchImpl });
+    await assert.rejects(gw.createAgent({ name: "x" }), (e) => e.status === status && /Sand box session/.test(e.message) && /Cursor control plane/.test(e.message));
+  }
+  const { fetchImpl } = fakeFetch(() => ({ status: 500, body: { message: "boom" } }));
+  const gw = new Gateway({ baseUrl: "https://host", token: "T", headers: {} }, { fetchImpl });
+  await assert.rejects(gw.createAgent({ name: "x" }), (e) => !/control plane/.test(e.message));
+});

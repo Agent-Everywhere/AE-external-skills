@@ -115,6 +115,16 @@ export class CursorClient {
     return r.entries ?? [];
   }
 
+  /**
+   * ListGrokBotAgentStatuses: the control plane's per-agent turn state. `isRunning` is true while a turn is in flight (proto3
+   * omits a false bool). Returns true/false for the agent, or null when the response has no row for it.
+   */
+  async agentRunning(agentId) {
+    const r = await this.rpc("ListGrokBotAgentStatuses", { agentIds: [agentId] });
+    const row = (r.statuses ?? []).find((s) => s?.agentId === agentId);
+    return row ? Boolean(row.isRunning) : null;
+  }
+
   // WRITE. Returns the agent's full automation rows after the change.
   async setAutomationEnabled(agentId, automationId, isEnabled) {
     return (await this.rpc("SetGrokBotAgentAutomationEnabled", { agentId, automationId, isEnabled })).automations ?? [];
@@ -297,6 +307,29 @@ export class CursorClient {
     const body = { agentId, messageId, text, sentAtMs: String(sentAtMs), ...(replyToId ? { replyToId } : {}) };
     const r = await this.rpc("SendGrokBotUserMessage", body);
     return { ...r, messageId, sentAtMs };
+  }
+
+  // WRITE: creates an agent through the control plane (CreateGrokBotTemporalAgent). The host gateway's `createAgent` answers
+  // 500 "[permission_denied] A Sand box session is not permitted on this endpoint" to a Mac-side caller. The client mints the
+  // agent UUID (the id used by the roster, send and delete); the reply's `agent.id` is a separate numeric server id.
+  // introductionSuppressed = isIntroductionSuppressed || !isKickstartRequested (the app's own mapping).
+  async createAgent({ name, description = "", title = "", purpose, language, avatarShape = "", avatarColor = "", avatarDataUrl, isIntroductionSuppressed, isKickstartRequested, agentId = randomUUID() } = {}) {
+    const body = {
+      agentId,
+      name,
+      description,
+      title,
+      avatarShape,
+      avatarColor,
+      harness: "TEMPORAL",
+      kickstartRequested: Boolean(isKickstartRequested),
+      introductionSuppressed: Boolean(isIntroductionSuppressed) || !isKickstartRequested,
+    };
+    if (purpose !== undefined) body.purpose = purpose;
+    if (language !== undefined) body.language = language;
+    if (avatarDataUrl !== undefined) body.avatarDataUrl = avatarDataUrl;
+    const r = await this.rpc("CreateGrokBotTemporalAgent", body);
+    return { id: agentId, agentId, serverId: r?.agent?.id, ...r };
   }
 
   runtimeCapabilities() {

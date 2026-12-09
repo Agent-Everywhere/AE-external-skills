@@ -111,7 +111,9 @@ export class Gateway {
     }
     if (!res.ok) {
       const detail = data?.message ?? data?.error ?? data?.raw ?? res.statusText;
-      throw new GatewayError(`${command} failed: ${res.status} ${String(detail).slice(0, 400)}`, { status: res.status, command, data });
+      let msg = `${command} failed: ${res.status} ${String(detail).slice(0, 400)}`;
+      if (/Sand box session (is not permitted|may not make this request)/i.test(String(detail))) msg += `\nThe host refuses this call from a non-box session; the Mac operator path uses the Cursor control plane (sign in to Grok Bot; \`grokbot agents create\`/\`send\`/\`delete\` use it).`;
+      throw new GatewayError(msg, { status: res.status, command, data });
     }
     return data;
   }
