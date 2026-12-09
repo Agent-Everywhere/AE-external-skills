@@ -249,7 +249,7 @@
     {
       "name": "nyc-dob-mechanical-filings",
       "source": "./plugins/nyc-dob-mechanical-filings",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "CLI + skill: find early-stage NYC mechanical / HVAC projects (PTAC, fan coil, heat pump, VRF and similar) from public NYC Department of Buildings filings, see which have plans approved, a work permit or a contractor named, and get a daily alert with only the new ones. Read-only, public data. Unofficial; needs Python 3.8+.",
       "strict": false,
       "skills": [
